@@ -407,7 +407,7 @@ export function createApp({ demos: registry, catalog, tags, catalogTags = {}, al
     'mock-authorize': '/mock-authorize/',
     'agent-audit-trail-lab': '/agent-audit-trail-lab/',
     'privilege-bulk-users': '/privilege-bulk-users/',
-    'appfire-agent-governance-lab': '/appfire-agent-governance/',
+    'aeroguard-agent-governance-lab': '/aeroguard-agent-governance/',
     'observability-run-lab': '/observability-run/',
     'privilege-shelf': '/privilege-shelf/',
     'spiffe-issuer': '/spiffe-issuer/',
