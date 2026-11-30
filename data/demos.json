@@ -2477,6 +2477,52 @@
       ],
       "addedAt": "2026-11-28T16:00:00Z",
       "pingProducts": []
+    },
+    {
+      "id": "personal-agents-lab",
+      "name": "Personal Agents LAB",
+      "kind": "Demo",
+      "description": "Personal Agents: find the AI tools on endpoints with six sensors and artifact scanning, then switch policy on safely: audit first, opt-in, scoped enforcement per surface, zero-touch onboarding. Invented fleet, ten scenarios. Mock only; every product claim is UNVERIFIED.",
+      "url": "http://localhost:7850",
+      "healthPath": "/api/health",
+      "composeFile": "personal-agents-LAB/docker-compose.yml",
+      "composeOverlays": [],
+      "pingProducts": [],
+      "notes": "Catalog id D152. Host-run: ./scripts/run.sh (port 7850). Docker: HOST_PORT=7850 docker compose up --build -d (published on 127.0.0.1 only). Mock only, no tenant and no credentials; Real needs the owner's Endpoint Controller, so the Real button is locked and the server answers 409. Mock makes zero outbound calls.",
+      "repo": "https://github.com/curtismu7/personal-agents-LAB",
+      "catalogId": "D152",
+      "alsoCatalogIds": [],
+      "tags": [
+        "ai-agent-security",
+        "agent-controls",
+        "audit-observability",
+        "simulated"
+      ],
+      "where": "installed",
+      "addedAt": "2026-11-30T20:00:00Z"
+    },
+    {
+      "id": "q4-targets-lab",
+      "name": "Q4 Targets LAB",
+      "kind": "Demo",
+      "description": "Seven Q4 2026 roadmap targets from the Agentic Privilege deck, previewed as mock scenarios with invented data. Target, not shipped: every rule is the lab's own, nothing is measured, nothing ran against a product. Mock only.",
+      "url": "http://localhost:7851",
+      "healthPath": "/api/health",
+      "composeFile": "q4-targets-LAB/docker-compose.yml",
+      "composeOverlays": [],
+      "pingProducts": [],
+      "notes": "Catalog id D153. Host-run: ./scripts/run.sh (port 7851). Docker: HOST_PORT=7851 docker compose up --build -d (published on 127.0.0.1 only). Mock only, no tenant and no credentials; Real is not available (no product exists to call). Mock makes zero outbound calls.",
+      "repo": "https://github.com/curtismu7/q4-targets-LAB",
+      "catalogId": "D153",
+      "alsoCatalogIds": [],
+      "tags": [
+        "pingone-privilege",
+        "agent-controls",
+        "authorization-policy",
+        "simulated"
+      ],
+      "where": "installed",
+      "addedAt": "2026-11-30T20:00:00Z"
     }
   ]
 }
