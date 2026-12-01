@@ -2087,7 +2087,7 @@
       "url": "http://127.0.0.1:7825",
       "healthPath": "/api/health",
       "port": 7825,
-      "composeFile": "intent-console-lab/docker-compose.yml",
+      "composeFile": "intent-console-lab-LAB/docker-compose.yml",
       "composeOverlays": [],
       "tags": [
         "pingone-privilege",
@@ -2102,7 +2102,7 @@
       "description": "Privilege Hubs brokering a Google Secret Manager credential to an AI agent: the agent holds only a Privilege agent key; the gateway policy allows the in-scope secret (custodian release) and refuses the out-of-scope ask. Mock gateway, custodian and secret manager; mock-issued secret labelled.",
       "url": "http://127.0.0.1:7827",
       "healthPath": "/api/health",
-      "composeFile": "privilege-google-secrets/docker-compose.yml",
+      "composeFile": "privilege-google-secrets-LAB/docker-compose.yml",
       "composeOverlays": [],
       "pingProducts": [],
       "notes": "Host-run: ./scripts/run.sh (port 7827). Mock needs no tenant and no credentials. Docker: HOST_PORT=7827 docker compose up --build -d (published on 127.0.0.1 only). No live mode: the lab contacts no gateway and no Google API in any mode; PGS_MODE_REAL=1 only enables the rule-19 Real switch. Real mode against the owner's existing gateway is owner-configured via .env, not shipped.",
