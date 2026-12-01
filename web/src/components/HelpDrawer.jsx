@@ -33,7 +33,7 @@ export default function HelpDrawer({ onClose }) {
       <ul className="help__list">
         <li>The start agent is not running: in the demo-shelf-LAB folder run <span className="mono">npm run agent</span> and leave it running.</li>
         <li>Docker is not running: open OrbStack.</li>
-        <li>Many demos running and the Mac is slow: stop the ones you are not using (<strong>Stop all</strong>), or lower OrbStack's memory in Settings, System.</li>
+        <li>Many demos running and the Mac is slow: stop the ones you are not using (<strong>Stop all, keep shared</strong>, or <strong>Stop all + shared services</strong> to take the shared Ping containers down too), or lower OrbStack's memory in Settings, System.</li>
       </ul>
     </aside>
   );
