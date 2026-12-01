@@ -408,13 +408,14 @@ export default function App() {
     load(true);
   }
 
-  // Stop all: stop every up demo, serially. Skips the shelf itself (stopping the
-  // shelf from the shelf would take the page down mid-run).
+  // Stop all: stop every running demo, serially. Skips the shelf itself (stopping the
+  // shelf from the shelf would take the page down mid-run). The shared Ping product
+  // containers stay up unless withShared is true (the "Stop all + shared services" button).
   const [stopAllRunning, setStopAllRunning] = useState(false);
-  async function stopAll() {
+  async function stopAll(withShared = false) {
     if (!data || stopAllRunning) return;
-    const targets = data.demos.filter((d) => !d.isShelf && d.status?.state === "up" && d.canStart);
-    if (!targets.length) { setAnnounce("Nothing is running"); setNote("Nothing to stop — no demos are up."); return; }
+    const targets = data.demos.filter((d) => !d.isShelf && BUCKET_OF_STATE[d.status?.state] === "running" && d.canStart);
+    if (!targets.length && !withShared) { setAnnounce("Nothing is running"); setNote("Nothing to stop — no demos are up."); return; }
     setStopAllRunning(true);
     let okCount = 0; const failed = [];
     for (const d of targets) {
@@ -427,19 +428,21 @@ export default function App() {
         setNote(`stop-all: ${d.name} failed — continuing (${WHY[e.message] || e.message})`);
       }
     }
-    // Shared Ping product containers go down with the demos (Start brings them back when a demo needs them).
+    // Shared Ping product containers go down only on request (Start brings them back when a demo needs them).
     let sharedCount = 0; let sharedFailed = false;
-    try {
-      const r = await call("/api/shared/stop", "POST");
-      sharedCount = (r.stopped || []).length;
-    } catch { sharedFailed = true; }
+    if (withShared) {
+      try {
+        const r = await call("/api/shared/stop", "POST");
+        sharedCount = (r.stopped || []).length;
+      } catch { sharedFailed = true; }
+    }
     setStopAllRunning(false);
     setAnnounce(`Stop all finished: ${okCount} stopped, ${failed.length} failed`);
-    const sharedNote = sharedFailed
-      ? " Shared services could not be stopped."
-      : sharedCount
-        ? ` Shared services stopped too (${sharedCount}).`
-        : "";
+    const sharedNote = !withShared
+      ? " Shared services were left running."
+      : sharedFailed
+        ? " Shared services could not be stopped."
+        : ` Shared services stopped too (${sharedCount}).`;
     setNote(failed.length
       ? `Stop all: ${okCount} stopped, ${failed.length} failed (${failed.join(", ")}).${sharedNote}`
       : `Stop all: all ${okCount} demos stopped. The shelf stays up.${sharedNote}`);
@@ -668,8 +671,11 @@ export default function App() {
           <button type="button" onClick={restoreLast} disabled={busy || restoreRunning || stopAllRunning || deployAllRunning} aria-busy={restoreRunning || undefined} title="Starts the demos that were running before the last restart (up to 10, most recent set)">
             {restoreRunning && <span className="spin" aria-hidden="true" />}Restore last set
           </button>
-          <button type="button" onClick={stopAll} disabled={busy || stopAllRunning || deployAllRunning} aria-busy={stopAllRunning || undefined} title="Stops every running demo; the shelf stays up">
-            {stopAllRunning && <span className="spin" aria-hidden="true" />}Stop all
+          <button type="button" onClick={() => stopAll(false)} disabled={busy || stopAllRunning || deployAllRunning} aria-busy={stopAllRunning || undefined} title="Stops every running demo; the shelf and the shared services stay up">
+            {stopAllRunning && <span className="spin" aria-hidden="true" />}Stop all, keep shared
+          </button>
+          <button type="button" onClick={() => stopAll(true)} disabled={busy || stopAllRunning || deployAllRunning} title="Stops every running demo and the shared Ping product containers; only the shelf stays up">
+            Stop all + shared services
           </button>
           <button type="button" onClick={deployAll} disabled={busy || deployAllRunning || stopAllRunning} aria-busy={deployAllRunning || undefined}>
             {deployAllRunning && <span className="spin" aria-hidden="true" />}Deploy all

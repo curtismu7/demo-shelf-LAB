@@ -26,6 +26,16 @@ const mockFetch = (body) => { const f = vi.fn(async (url, init = {}) => {
   }
   return { ok: true, json: async () => body };
 }); vi.stubGlobal("fetch", f); return f; };
+const stopPosts = (f) => f.mock.calls.filter(([url, init]) => init?.method === "POST" && /^\/api\/(demos|shared)\//.test(url)).map(([url]) => url);
+function stopAllFixture() {
+  const body = shelf({ startEnabled: true, agent: "up" });
+  body.demos[1].canStart = true; // Demo B is down: must be left alone
+  body.demos[2].canStart = true; // Demo C is up-no-contract: running
+  body.demos.push({ ...body.demos[0], id: "d", name: "Demo D", status: st("needs-setup") });
+  const f = vi.fn(async (url, init) => ({ ok: true, json: async () => (init?.method === "POST" ? { ok: true, stopped: [] } : body) }));
+  vi.stubGlobal("fetch", f);
+  return f;
+}
 beforeEach(() => { window.history.replaceState(null, "", "/"); }); // tests look at every card; the page itself opens on All
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); Object.defineProperty(document, "hidden", { value: false, configurable: true }); window.history.replaceState(null, "", "/"); }); // the filter lives in the address, so each test starts from a clean one
 
@@ -197,6 +207,22 @@ describe("shelf page", () => {
     expect(await screen.findByText("a: stop done")).toBeInTheDocument();
     const posts = f.mock.calls.filter(([url, init]) => init?.method === "POST" && url.startsWith("/api/demos/")).map(([url]) => url);
     expect(posts).toEqual(["/api/demos/a/stop"]); // the follow-up /api/shelf/refresh is the page reloading, not another demo
+  });
+  it("Stop all, keep shared stops every running demo (ready, needs-setup, up-no-contract), not the offline ones, and leaves the shared services", async () => {
+    const f = stopAllFixture();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Demo A" });
+    fireEvent.click(screen.getByRole("button", { name: "Stop all, keep shared" }));
+    await screen.findByText(/Stop all: all 3 demos stopped.*Shared services were left running/);
+    expect(stopPosts(f)).toEqual(["/api/demos/a/stop", "/api/demos/c/stop", "/api/demos/d/stop"]);
+  });
+  it("Stop all + shared services stops the same demos, then the shared services", async () => {
+    const f = stopAllFixture();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Demo A" });
+    fireEvent.click(screen.getByRole("button", { name: "Stop all + shared services" }));
+    await screen.findByText(/Shared services stopped too/);
+    expect(stopPosts(f)).toEqual(["/api/demos/a/stop", "/api/demos/c/stop", "/api/demos/d/stop", "/api/shared/stop"]);
   });
   it("explains is-the-shelf in plain words", async () => {
     const body = shelf({ startEnabled: true, agent: "up" });
