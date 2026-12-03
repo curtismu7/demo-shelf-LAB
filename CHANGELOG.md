@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Registry: the Coding Agents LAB card said it opens in Real mode and named a Live mode. The lab opens in Mock and has Mock and Real only (coding-agents-LAB PR #48).
 - Registry: `intent-console-lab` and `privilege-google-secrets` pointed at folders that do not exist (`intent-console-lab/`, `privilege-google-secrets/`); the submodules are `intent-console-lab-LAB/` and `privilege-google-secrets-LAB/`. Start and Stop on those two cards answered `compose-file-missing`, so a running lab could not be stopped from the shelf.
 - Stop all works again, and there are two of them. It looked for a demo state, `up`, that the shelf no longer uses (running demos are `ready`, `needs-setup`, `up-no-contract` or `unknown`), so it always said "Nothing is running" while dozens of labs were up and the start limit refused new ones. **Stop all, keep shared** stops every running demo and leaves the shared Ping product containers up; **Stop all + shared services** stops those too. Only the shelf stays up in both.
 - The default running limit is now 60 demos at once, and it counts every running Docker compose project (was 10, then 20, then 25, and it counted only shelf demos); `SHELF_MAX_RUNNING` still changes it. At 10, starting one more demo stopped the oldest, which took a lab out in the middle of a video recording. Restart the shelf and its start agent to pick it up.

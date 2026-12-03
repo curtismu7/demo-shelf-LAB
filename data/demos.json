@@ -449,7 +449,7 @@
       "name": "Coding Agents LAB",
       "catalogId": "D102",
       "kind": "Demo",
-      "description": "Inspection inside Claude Code, Cursor, Codex, Gemini CLI, GitHub Copilot and Antigravity: hooks as the enforcement point, the outcome follows the risk. Opens in Real mode \u2014 every decision is the live Privilege AI Guard on our tenant; Mock and Live are the offline rehearsal.",
+      "description": "Inspection inside Claude Code, Cursor, Codex, Gemini CLI, Copilot and Antigravity: hooks as the enforcement point, the outcome follows the risk. Opens in Mock (offline). Real asks your AI Gateway when it is set up, else runs offline on the lab's rules. Product claims UNVERIFIED.",
       "url": "http://localhost:7150",
       "healthPath": "/api/health",
       "composeFile": "coding-agents-LAB/docker-compose.yml",
