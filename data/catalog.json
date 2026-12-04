@@ -624,6 +624,14 @@
       "group": "D",
       "oneLiner": "A semantic cache in front of the model: the embedding score against the strictness decides hit or miss, a hit never reaches the model, and the Similarity card shows the score that decided. Simulated, UNVERIFIED beyond the 2026-11-21 release notes.",
       "status": "active"
+    },
+    {
+      "id": "D154",
+      "name": "Agent Session Guard LAB",
+      "kind": "Demo",
+      "group": "D",
+      "oneLiner": "The same agent calls decided per call (Privilege today) and with session context (a PII read, then an external email), plus a policy-set check with counterexamples; the comparison with AWS Greenlight. Session rules are lab-illustrated, UNVERIFIED for Privilege.",
+      "status": "active"
     }
   ]
 }
