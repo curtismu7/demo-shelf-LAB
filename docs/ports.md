@@ -8,13 +8,20 @@ New standalone apps take ports 7800-7999, one at a time: run `npm run ports -- -
 
 Packed range: 45 of 200 in use, 155 free.
 
-## Reserved by shared infrastructure
+## Reserved outside the registry
 
-Not shelf apps, so not in the registry; the allocator skips them.
+Shared infrastructure, a Docker host port the registry does not list, lab mocks kept off the shelf, or a port claimed for a lab being built. The allocator skips them.
 
 | Port | Used by |
 | --- | --- |
 | 7809 | ping-shared PingGateway (shared infrastructure) |
+| 7839 | ap-registry-lab (Agent Privilege console mock, unregistered on purpose: AI-DEMO-Standalone #484) |
+| 7840 | ap-agentic-apps-lab (Agent Privilege console mock, unregistered on purpose: AI-DEMO-Standalone #484) |
+| 7841 | ap-fed-identity-lab (Agent Privilege console mock, unregistered on purpose: AI-DEMO-Standalone #484) |
+| 7842 | ap-self-hosted-lab (Agent Privilege console mock, unregistered on purpose: AI-DEMO-Standalone #484) |
+| 7843 | ap-platform-agents-lab (Agent Privilege console mock, unregistered on purpose: AI-DEMO-Standalone #484) |
+| 7844 | mcp-resource-server-LAB Docker host port (its card lists the host-run port 8081) |
+| 7845 | agent-session-guard-LAB (D154, claimed 2026-12-04, being built; remove when its registry entry lands) |
 
 ## Taken
 

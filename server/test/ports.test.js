@@ -24,11 +24,15 @@ describe('packed port range for new apps', () => {
     expect(nextFreePorts(full.slice(0, 199))).toEqual([7999]);
     expect(() => nextFreePorts(full.slice(0, 199), 2)).toThrow(/only 1 free/);
   });
-  it('never hands out a port reserved by shared infrastructure (7809: ping-shared PingGateway)', () => {
-    expect(Object.keys(RESERVED_PORTS)).toEqual(['7809']);
+  it('never hands out a port reserved outside the registry (7809: ping-shared PingGateway)', () => {
+    expect(Object.keys(RESERVED_PORTS)).toEqual(['7809', '7839', '7840', '7841', '7842', '7843', '7844', '7845']);
     const used = Array.from({ length: 9 }, (_, i) => 7800 + i); // 7800-7808 taken by apps
     expect(nextFreePorts(used)).toEqual([7810]);
     expect(nextFreePorts(used, 2)).toEqual([7810, 7811]);
+  });
+  it('skips the unregistered ap-* mocks, the mcp-resource-server Docker port and the claimed 7845 (the 7839 hand-out of 2026-12-04)', () => {
+    const used = Array.from({ length: 39 }, (_, i) => 7800 + i); // 7800-7838 taken by apps
+    expect(nextFreePorts(used)).toEqual([7846]);
   });
   it('summarises use of the range', () => {
     expect(packedRangeSummary([4510, 7800, 7801, 7999])).toEqual({ size: 200, inUse: 3, free: 197 });
