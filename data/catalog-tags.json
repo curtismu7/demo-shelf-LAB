@@ -330,6 +330,15 @@
       "authorization-policy",
       "human-in-the-loop",
       "a2a"
+    ],
+    "D154": [
+      "pingone-privilege",
+      "ai-agent-security",
+      "authorization-policy",
+      "agent-controls",
+      "human-in-the-loop",
+      "mcp",
+      "aws"
     ]
   },
   "D110": [
