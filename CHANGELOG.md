@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Registry: `verify-transactions-lab` (Demo, port 7849, no catalog id yet) joins the shelf, with the proxy path `/verify-transactions/`. It shows the PingOne Verify Transactions API pattern (create, then retrieve; poll vs completion callback; silent expiry). Mock is the offline default.
 - Ports: 7845 leaves the reserved list now that agent-session-guard-lab (D154) holds it in the registry (#130).
 - Registry: the MCP resource server card probed and opened `http://localhost:8081`, the port it uses when run on the host. The shelf starts it with Docker, which publishes `127.0.0.1:7844`, so a running container showed as Down. The card now uses 7844, and 7844 leaves the reserved list because the registry holds it.
 - Registry: the Coding Agents LAB card said it opens in Real mode and named a Live mode. The lab opens in Mock and has Mock and Real only (coding-agents-LAB PR #48).
