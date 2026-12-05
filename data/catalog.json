@@ -632,6 +632,14 @@
       "group": "D",
       "oneLiner": "The same agent calls decided per call (Privilege today) and with session context (a PII read, then an external email), plus a policy-set check with counterexamples; the comparison with AWS Greenlight. Session rules are lab-illustrated, UNVERIFIED for Privilege.",
       "status": "active"
+    },
+    {
+      "id": "D155",
+      "name": "Verify Transactions LAB",
+      "kind": "Demo",
+      "group": "D",
+      "oneLiner": "The PingOne Verify Transactions API pattern: a workflow adds identity verification with two operations (create, then retrieve), poll vs completion callback side by side; the callback is a knock, not the result, and expiry fires nothing. Mock is offline; Real is owner-run and UNVERIFIED.",
+      "status": "active"
     }
   ]
 }

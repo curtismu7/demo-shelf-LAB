@@ -139,7 +139,7 @@ Shared infrastructure, a Docker host port the registry does not list, lab mocks 
 | 7846 | privilege-model-armor-lab | D149 |  |
 | 7847 | privilege-semantic-cache-lab | D150 |  |
 | 7848 | observability-run-lab | D128 |  |
-| 7849 | verify-transactions-lab |  |  |
+| 7849 | verify-transactions-lab | D155 |  |
 | 7850 | personal-agents-lab | D152 |  |
 | 7851 | q4-targets-lab | D153 |  |
 | 7900 | ai-guard-demo | D151 |  |
