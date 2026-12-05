@@ -37,6 +37,18 @@ describe('privilegeSetup runChecks (injected, offline)', () => {
     expect(r.schema).toBe('privilege-setup/1');
   });
 
+  it('never probes the deleted pingid2 gateway (removed 2026-12-05)', async () => {
+    const called = [];
+    const curl = stubCurl({ 'mcpgw-pingid': { code: 401, body: '' } });
+    await runChecks(mk({
+      curlFn: (url, ...rest) => { called.push(String(url)); return curl(url, ...rest); },
+      envFile: tmpEnv(''),
+      bffEnvPath: path.join(os.tmpdir(), 'nope.env'),
+    }));
+    expect(called.some((u) => u.includes('mcpgw-pingid.'))).toBe(true);
+    expect(called.filter((u) => u.includes('mcpgw-pingid2.'))).toEqual([]);
+  });
+
   it('reads agent status and flags down with the runbook id when AgentState is not connected', async () => {
     const r = await runChecks(mk({
       curlFn: stubCurl({ '8008': { code: 200, body: JSON.stringify({ AgentState: 'enabled', OnboardedTenants: { t: 'pingid' } }) } }),

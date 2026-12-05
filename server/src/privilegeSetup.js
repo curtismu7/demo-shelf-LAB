@@ -16,11 +16,10 @@ const PINGID_ENV = path.join(os.homedir(), '.config/demo-kit/pingid-env.env');
 const BFF_ENV = path.join(os.homedir(), 'Development/AI-DEMO2/demo_api_server/.env');
 const AGENT_STATUS = 'http://127.0.0.1:8008/status';
 
-// The three k8s door URLs checked from the host. Hosts and paths fixed here,
-// never taken from the request.
+// The two k8s door URLs checked from the host. Hosts and paths fixed here,
+// never taken from the request. (The pingid2 gateway was deleted 2026-12-05.)
 const DOORS = [
   { name: 'pingid', url: 'https://mcpgw-pingid.ai-demo.ping-devops.com/opensearch/mcp/' },
-  { name: 'pingid2', url: 'https://mcpgw-pingid2.ai-demo.ping-devops.com/opensearch/mcp/' },
   { name: 'pingid3', url: 'https://mcpgw-pingid3.ai-demo.ping-devops.com/opensearch/mcp/' },
 ];
 
