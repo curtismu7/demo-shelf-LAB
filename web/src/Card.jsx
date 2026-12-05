@@ -2,12 +2,13 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { cloneCommand, installState, NOT_BUILT, NOT_INSTALLED_HINT } from "./install.js";
 import { LABELS, HINTS } from "./status.js";
 import { VerifyBadge } from "./components/VerifyMark.jsx";
+import { isUp, startAvailability } from "./startAvailability.js";
 
 export function StatusLight({ state }) {
   return <span className="light" data-state={state}>{LABELS[state] || state}</span>;
 }
 
-export const isUp = (state) => state !== "down" && state !== "planned";
+export { isUp };
 export const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour12: false }) : null);
 
 const MAX_PILLS = 6;
@@ -185,11 +186,12 @@ export function Card({ item, startEnabled, present, busy, activeAction, starting
       <div className="box__actions">
         {!present && startEnabled && item.where !== "mock" && (() => {
           const up = isUp(s.state);
-          const noCompose = "No compose file is registered for this demo";
+          const start = startAvailability(item, { startEnabled, busy, starting, install: inst });
+          const title = !item.canStart ? start.reason : up ? "Already running" : inst === "not-installed" ? NOT_INSTALLED_HINT : inst === "not-built" ? NOT_BUILT : start.reason;
           return (
             <>
-              <button type="button" className={up ? undefined : "primary"} aria-busy={activeAction === "start" || waiting || undefined} disabled={busy || waiting || !item.canStart || up || inst === "not-installed"} title={!item.canStart ? noCompose : up ? "Already running" : inst === "not-installed" ? NOT_INSTALLED_HINT : inst === "not-built" ? NOT_BUILT : undefined} onClick={() => onAction(item.id, "start")}>{(activeAction === "start" || waiting) && <span className="spin" aria-hidden="true" />}Start<span className="sr"> {label}</span></button>
-              <button type="button" aria-busy={activeAction === "stop" || undefined} disabled={busy || !item.canStart || !up} title={!item.canStart ? noCompose : up ? `Stops only ${item.name}; the shelf keeps running` : "Not running"} onClick={() => onAction(item.id, "stop")}>{activeAction === "stop" && <span className="spin" aria-hidden="true" />}Stop<span className="sr"> {label}</span></button>
+              <button type="button" className={up ? undefined : "primary"} aria-busy={activeAction === "start" || waiting || undefined} disabled={start.disabled} title={title} onClick={() => onAction(item.id, "start")}>{(activeAction === "start" || waiting) && <span className="spin" aria-hidden="true" />}Start<span className="sr"> {label}</span></button>
+              <button type="button" aria-busy={activeAction === "stop" || undefined} disabled={busy || !item.canStart || !up} title={!item.canStart ? "No compose file is registered for this demo" : up ? `Stops only ${item.name}; the shelf keeps running` : "Not running"} onClick={() => onAction(item.id, "stop")}>{activeAction === "stop" && <span className="spin" aria-hidden="true" />}Stop<span className="sr"> {label}</span></button>
               {item.repo && !up && <button type="button" className={up ? undefined : "primary"} aria-busy={activeAction === "deploy" || undefined} disabled={busy || waiting} title={inst === "not-installed" ? "Clones the repo, then starts the app" : "Updates the repo (fast-forward only), then starts the app"} onClick={() => onAction(item.id, "deploy")}>{activeAction === "deploy" && <span className="spin" aria-hidden="true" />}Deploy<span className="sr"> {label}</span></button>}
             </>
           );

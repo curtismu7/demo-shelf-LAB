@@ -8,7 +8,7 @@ Catalog: E2
 
 ## What is simulated
 
-Nothing. The shelf shows the real state of the demos running on your machine. The "planned" cards come from the catalog (`data/catalog.json`) and are ideas, not built demos. It has no mock or live mode. It holds no accounts, secrets or provider tokens; its only secret is the start agent's local token (see Safety).
+Nothing in the launcher. The shelf shows the real state of the demos running on your machine. The "planned" cards come from the catalog (`data/catalog.json`) and are ideas, not built demos. It has no mock or live mode. Its only required secret is the start agent's local token (see Safety). If the optional AI assistant is configured, its provider credential stays in the server-side `.env`; its answers are AI-generated suggestions, not verified claims about a tenant or demo.
 
 ## Run from a clone
 
@@ -40,6 +40,16 @@ Keep this folder next to the demo folders (all under one parent, for example `~/
 
 **Without the container:** `npm run build && npm start` runs the shelf directly on your machine at https://local.ping-devops.com:8443 (the lab-proxy; direct: http://127.0.0.1:4400). It runs Docker itself, so no agent is needed. Use one or the other: both want port 4400.
 
+## Optional AI: Find a demo
+
+**Find a demo** opens an optional assistant that recommends registered apps and explains their documented run/presentation flow. It requires both `SHELF_CHAT_URL` and `SHELF_CHAT_MODEL`, using an OpenAI-compatible JSON chat-completions endpoint. HTTPS is required except for a loopback endpoint; optionally set `SHELF_CHAT_API_KEY`. Keep the key in the git-ignored Shelf `.env`, restart the Shelf after changing it, and choose an endpoint you trust. No provider is selected by default, and there is no local AI imitation: without working settings the drawer says **AI not configured** and leaves Search, Filter and Start working.
+
+Each question is answered using a small deterministic selection of registry/catalog entries and bounded local `README.md`, `CLAUDE.md` and selected `docs/` excerpts beneath those apps' validated compose directories (6 KB/file, 12 KB total). Your question, up to eight recent conversation turns, and those selected excerpts leave the machine to the configured model only when you press **Ask the Shelf**. The Shelf deliberately does not collect `.env`, repository trees, health status or launcher commands. Although local `.env` files are never selected, any secret copied into an allowed public Markdown/Text document would be subject to the same model-send disclosure; keep such documents free of secrets. Transcripts live only in the open drawer, are not logged by the Shelf and disappear after a refresh; the provider has its own retention policy. The model must return JSON with registered demo ids. The Shelf validates those ids, treats model output and documents as untrusted data, and renders the response as text, not model HTML or arbitrary links. A missing/unreadable app-document folder is shown honestly.
+
+A model may offer a named Start proposal, but nothing begins until you separately press **Start <demo>**. That button uses exactly the same launcher and checks as the card. Chat can never run commands or start/stop apps itself.
+
+For the Docker form, `SHELF_DEMO_ROOT` is mounted **read-only at the same absolute path** inside the container so these local docs exist there. The container also receives the optional three chat settings. Run `npm run docker` after setting them. An empty or absent source directory makes document evidence unavailable; the assistant must say so rather than guess.
+
 ## Settings file
 
 The shelf reads real environment variables, not `~/Development/.env`. All are optional (`.env.example` lists them).
@@ -53,6 +63,9 @@ The shelf reads real environment variables, not `~/Development/.env`. All are op
 | `SHELF_DATA_DIR` | `.data` | Where your `demos.local.json` and the agent token live |
 | `SHELF_DEMO_ROOT` | folder above the shelf | Where relative `composeFile` paths start |
 | `SHELF_BIND` | 127.0.0.1 | Address to listen on without the container; anything else turns Start off |
+| `SHELF_CHAT_URL` | unset | OpenAI-compatible chat-completions URL for the optional assistant |
+| `SHELF_CHAT_MODEL` | unset | JSON-capable model for the assistant; both this and URL are required |
+| `SHELF_CHAT_API_KEY` | unset | Optional server-only Bearer credential for that model endpoint |
 
 ## Ports, and what to do if the port is taken
 
@@ -84,7 +97,7 @@ npm run agent      # leave it running: starts the agent and the container, https
 npm run docker     # the container alone (the agent must already be running)
 ```
 
-The container is published on `127.0.0.1` only. It has no Docker socket and no mount of your demo folders. `npm run docker:down` stops it.
+The container is published on `127.0.0.1` only. It has no Docker socket or writable demo-folder mount. The registered demo-source root is read-only, at the same absolute container path, for bounded assistant documentation (see Optional AI). `npm run docker:down` stops it.
 
 ## Tests
 

@@ -12,19 +12,22 @@ describe('the Docker form of the shelf', () => {
     expect(ports.length).toBeGreaterThan(0);
     for (const p of ports) expect(p, p).toMatch(/^127\.0\.0\.1:/);
   });
-  it('has no Docker socket, no privileged mode, no host network and no demo-folder mount', () => {
+  it('has no Docker socket, privileged mode or host network; only named read-only data/source mounts', () => {
     expect(compose).not.toMatch(/docker\.sock/);
     expect(compose).not.toMatch(/privileged|network_mode|pid:\s*host|user:\s*(root|"?0)/);
-    // Volumes may be inline [..] or block style (one "- path" per line).
+    // Volumes may be inline [..] or block style (one "- path" per line, comments allowed).
     const inline = [...compose.matchAll(/volumes:\s*\[(.*?)\]/gs)].map((m) => m[1]);
-    const block = [...compose.matchAll(/volumes:\n((?:\s+-\s+.*\n?)+)/g)].map((m) => m[1]);
+    const block = [...compose.matchAll(/volumes:\n((?:[ \t]+(?:- |# ).*\n?)+)/g)].map((m) => m[1]);
     const volumes = [...inline, ...block]
       .flatMap((chunk) => chunk.split('\n'))
       .map((v) => v.trim().replace(/^-\s*/, '').trim().replace(/^"|"$/g, ''))
-      .filter(Boolean);
+      .filter(Boolean).filter((v) => !v.startsWith('#'));
     // ./data for the registry cache; the shared env file is read-only mounted so the
     // SaaS product checks can see it (pingProducts.js). Every mount must be read-only.
     expect(volumes).toEqual(expect.arrayContaining(['./.data:/data:ro']));
+    // Bounded documentation help can read this folder, but the same absolute path both sides
+    // means validated compose-relative paths cannot be redirected to another container location.
+    expect(volumes).toEqual(expect.arrayContaining(['${SHELF_DEMO_ROOT:?run npm run docker}:${SHELF_DEMO_ROOT:?run npm run docker}:ro']));
     for (const v of volumes) expect(v, v).toMatch(/:ro$/);
     expect(volumes).not.toContain(expect.stringMatching(/:rw/));
   });
