@@ -907,7 +907,7 @@ export default function App() {
         )}
       </main>
       {helpOpen && <HelpDrawer onClose={closeHelp} />}
-      {chatOpen && chatConfig && <ChatDrawer config={chatConfig} demos={data?.demos || []} starting={starting} cardErrors={cardErrors} onStart={startFromChat} onClose={closeChat} />}
+      {chatOpen && chatConfig && <ChatDrawer config={chatConfig} demos={data?.demos || []} startEnabled={data?.startEnabled} launcherBusy={busy || data?.agent === "down" || data?.agent === "token-rejected"} starting={starting} cardErrors={cardErrors} onStart={startFromChat} onClose={closeChat} />}
       {openItem && <Drawer item={openItem} present={present} onClose={closeDetails} closeRef={closeRef} tagGroups={tagGroups} />}
     </>
   );

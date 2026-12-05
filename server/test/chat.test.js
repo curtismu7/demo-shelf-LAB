@@ -138,6 +138,15 @@ describe('HTTP integration', () => {
     expect(response.status).toBe(200);
     expect(response.body.schema).toBe('shelf-chat/1');
   });
+  it('accepts a declared max-size conversation through HTTP while keeping other JSON at 4 KB', async () => {
+    const a = app({ env });
+    const history = Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x'.repeat(2000) }));
+    const response = await request(a).post('/api/chat').set('Host', 'localhost:4400').set('Origin', 'http://localhost:4400').send({ message: 'Alpha'.padEnd(2000), history });
+    expect(response.status).toBe(200);
+    expect(response.body.schema).toBe('shelf-chat/1');
+    const ordinary = await request(a).post('/api/mode').set('Host', 'localhost:4400').set('Origin', 'http://localhost:4400').send({ mode: 'x'.repeat(5000) });
+    expect(ordinary.status).toBe(413);
+  });
   it('reports unavailable honestly, with no model call', async () => {
     const noModel = vi.fn();
     const a = createApp({ demos: [one], catalog: { items: [] }, chat: createChat({ demos: [one], env: {}, fetchFn: noModel }), wait: async () => {} });

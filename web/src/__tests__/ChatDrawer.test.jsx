@@ -73,15 +73,20 @@ describe('Shelf assistant', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Tab' });
     expect(close).toHaveFocus();
   });
-  it('does not disable a proposedStart merely because another launcher action is finishing', async () => {
+  it.each([
+    { props: { launcherBusy: true }, text: 'other Shelf action' },
+    { props: { startEnabled: false }, text: 'launcher is unavailable' },
+    { props: { demos: demos.map((demo) => ({ ...demo, install: 'not-installed' })) }, text: 'not installed' },
+  ])('uses the card guards before offering a Start: $text', async ({ props, text }) => {
     mockFetch(reply({ startProposal: 'a' }));
     const start = vi.fn();
-    render(<ChatDrawer config={config} demos={demos} starting={{ other: {} }} onStart={start} onClose={() => {}} />);
+    render(<ChatDrawer config={config} demos={demos} starting={{ other: {} }} {...props} onStart={start} onClose={() => {}} />);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Start ID-JAG' } });
     fireEvent.click(screen.getByRole('button', { name: 'Ask the Shelf' }));
     await screen.findByText(/Nothing has been started yet/);
-    fireEvent.click(screen.getByRole('button', { name: 'Start ID-JAG kit' }));
-    expect(start).toHaveBeenCalledWith('a');
+    expect(screen.getByRole('button', { name: 'Start ID-JAG kit' })).toBeDisabled();
+    expect(screen.getByText(new RegExp(text))).toBeInTheDocument();
+    expect(start).not.toHaveBeenCalled();
   });
   it('drops a stale start proposal after the next assistant answer', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(reply({ startProposal: 'a' })).mockResolvedValueOnce(reply());

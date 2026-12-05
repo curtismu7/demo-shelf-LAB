@@ -113,6 +113,9 @@ export function createApp({ demos: registry, catalog, tags, catalogTags = {}, al
   const app = express();
   app.disable('x-powered-by');
   app.set('case sensitive routing', true);
+  // The declared eight-turn chat history can be 18,000 characters before JSON escaping.
+  // Keep every other endpoint at 4 KB; parseConversation applies the tighter semantic limits.
+  app.use('/api/chat', express.json({ limit: '128kb' }));
   app.use(express.json({ limit: '4kb' }));
   app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');

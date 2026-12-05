@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { installState } from "../install.js";
+import { isUp, startAvailability } from "../startAvailability.js";
 
 const EXAMPLES = ["Which demo shows MCP authorization?", "Find a short token-exchange demo", "How do I present the ID-JAG kit?"];
 
@@ -27,7 +29,7 @@ function answerNodes(text, citations) {
     : <span key={i}>{chunk.text}</span>);
 }
 
-export default function ChatDrawer({ config, demos, starting = {}, cardErrors = {}, onStart, onClose }) {
+export default function ChatDrawer({ config, demos, startEnabled = true, launcherBusy = false, starting = {}, cardErrors = {}, onStart, onClose }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
@@ -71,6 +73,7 @@ export default function ChatDrawer({ config, demos, starting = {}, cardErrors = 
   function submit(event) { event.preventDefault(); ask(draft); }
   const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant");
   const proposed = lastAssistant?.startProposal ? demos.find((demo) => demo.id === lastAssistant.startProposal) : null;
+  const start = proposed ? startAvailability(proposed, { startEnabled, busy: launcherBusy, starting: starting[proposed.id] ? (starting[proposed.id].stalled ? "stalled" : "starting") : null, install: installState(proposed, isUp(proposed.status?.state)) }) : null;
   const notConfigured = <div className="chat__empty" data-testid="chat-not-configured"><h3>AI not configured</h3><p>The optional assistant needs an OpenAI-compatible chat-completions endpoint and model in the Shelf’s <code>.env</code>. No credentials are stored in this page.</p><p>Until then, use <strong>Search</strong> and <strong>Filter by tag</strong>. Starting and opening demos still works normally.</p><p className="chat__hint">Set <code>SHELF_CHAT_URL</code> and <code>SHELF_CHAT_MODEL</code>, then restart the Shelf. Your question and relevant catalog/documentation excerpts leave the machine only when you ask.</p></div>;
 
   return (
@@ -91,7 +94,7 @@ export default function ChatDrawer({ config, demos, starting = {}, cardErrors = 
             </div>)}</div>}
           </li>)}
         </ol>
-        {proposed && <section className="chat__confirm" aria-label="Start demo confirmation"><strong>Start {proposed.name}?</strong><p>The assistant recommends this app. Nothing has been started yet.</p><button type="button" className="chat__start" disabled={Boolean(starting[proposed.id]) || !proposed.canStart || proposed.status?.state === "up" || proposed.status?.state === "ready"} onClick={() => onStart(proposed.id)}>{starting[proposed.id] ? "Starting…" : `Start ${proposed.name}`}</button>{!proposed.canStart && <p className="chat__hint">This app cannot be started from the Shelf. Its installed compose file and the launcher are required.</p>}{proposed.canStart && ["up", "ready"].includes(proposed.status?.state) && <p className="chat__hint">This app is already running. Open its existing link instead of starting it again.</p>}</section>}
+        {proposed && <section className="chat__confirm" aria-label="Start demo confirmation"><strong>Start {proposed.name}?</strong><p>The assistant recommends this app. Nothing has been started yet.</p><button type="button" className="chat__start" disabled={start.disabled} title={start.reason || undefined} onClick={() => onStart(proposed.id)}>{start.label}</button>{start.reason && <p className="chat__hint">{start.reason}</p>}</section>}
         {pending && <p className="chat__pending" role="status"><span className="spin" aria-hidden="true" />Looking through this shelf…</p>}
         {error && <div className="chat__error" role="alert"><p>{error.message}</p><button type="button" disabled={pending} onClick={() => ask(error.question)}>Try again</button></div>}
         {proposed && cardErrors[proposed.id] && <div className="chat__error" role="alert"><p>{cardErrors[proposed.id]}</p></div>}
