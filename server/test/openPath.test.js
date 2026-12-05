@@ -14,6 +14,14 @@ describe('openPath', () => {
     expect(s).toContain("open 'http://localhost:7805/#/diagram'");
     expect(s).toContain('curl -sfso /dev/null http://localhost:7805/api/health');
   });
+  it('with a lab-proxy address the start script prints and opens that, and only the health probe stays on loopback', () => {
+    const s = startScript({ ...base, composeFile: '/tmp/a/docker-compose.yml', proxyUrl: 'https://local.ping-devops.com:8443/env-map/' });
+    expect(s).toContain('echo "When it is up, the app is at: https://local.ping-devops.com:8443/env-map/"');
+    expect(s).toContain('open https://local.ping-devops.com:8443/env-map/ 2>/dev/null');
+    expect(s).toContain('Open: https://local.ping-devops.com:8443/env-map/"');
+    expect(s).toContain('curl -sfso /dev/null http://localhost:7805/api/health');
+    expect(s.replace('curl -sfso /dev/null http://localhost:7805/api/health', '')).not.toMatch(/localhost|127\.0\.0\.1/);
+  });
   it('validates openPath and keeps it', () => {
     expect(validateDemos([{ ...base, openPath: '/#/diagram' }])[0].openPath).toBe('/#/diagram');
     for (const bad of ['#/diagram', '//evil.com', '/../x', '/a b', 5]) {

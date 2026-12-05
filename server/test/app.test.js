@@ -61,6 +61,14 @@ describe('GET /api/shelf', () => {
       'open http://localhost:4500 2>/dev/null || echo "Could not open the browser automatically. Open: http://localhost:4500"',
     );
   });
+  it('a lab with a lab-proxy path gets a start command that prints and opens the proxy address', async () => {
+    const r = await request(mk({ demos: [{ ...demos[0], id: 'coding-agents-lab' }] })).get('/api/shelf').set('Host', 'localhost:4400');
+    const d = r.body.demos[0];
+    expect(d.proxyUrl).toBe('https://local.ping-devops.com:8443/coding-agents/');
+    expect(d.startCommand).toContain('echo "When it is up, the app is at: https://local.ping-devops.com:8443/coding-agents/"');
+    expect(d.startCommand).toContain('open https://local.ping-devops.com:8443/coding-agents/ 2>/dev/null');
+    expect(d.startCommand).toContain('until curl -sfso /dev/null http://localhost:4500/api/health');
+  });
   it('alsoCatalogIds rows are covered by the one card and are not planned ideas', async () => {
     const r = await request(mk({ demos: [{ ...demos[0], alsoCatalogIds: ['E2'] }] })).get('/api/shelf').set('Host', 'localhost:4400');
     expect(r.body.planned.map((p) => p.id)).toEqual(['D1']);

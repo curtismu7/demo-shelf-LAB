@@ -24,7 +24,9 @@ export const openUrl = ({ url, openPath }) => (url && openPath ? url.replace(/\/
 // The lab-proxy address Open goes to: the lab's proxy path, plus its openPath when it has one (for example "/diagram-studio/" + "/#all").
 export const proxyOpenUrl = (proxyPath, openPath) => (proxyPath ? `https://local.ping-devops.com:8443${openPath ? proxyPath.replace(/\/$/, '') + openPath : proxyPath}` : null);
 
-export function startScript({ composeFile, composeOverlays = [], url, openPath, healthPath = '/api/health' }) {
+// With a lab-proxy address (proxyUrl) the script prints and opens that, never the loopback origin (owner rule 2026-11-26:
+// URLs handed to a person use the hostname); the loopback origin is kept only for the health probe, which runs on the host.
+export function startScript({ composeFile, composeOverlays = [], url, openPath, proxyUrl = null, healthPath = '/api/health' }) {
   if (!composeFile) return null;
   const cmd = [
     `cd ${q(path.dirname(composeFile))}`,
@@ -32,12 +34,13 @@ export function startScript({ composeFile, composeOverlays = [], url, openPath, 
   ];
   if (url) {
     const safe = (s) => s.replace(/'/g, `'\\''`);
-    const u = q(openUrl({ url, openPath }));
+    const shown = proxyUrl || url;
+    const target = proxyUrl || openUrl({ url, openPath });
     const health = q(url.replace(/\/$/, '') + (healthPath || '/api/health'));
     cmd.push(
-      `echo "When it is up, the app is at: ${safe(url)}"`,
+      `echo "When it is up, the app is at: ${safe(shown)}"`,
       `i=0; until curl -sfso /dev/null ${health} || [ $i -ge 24 ]; do i=$((i+1)); sleep 5; done`,
-      `open ${u} 2>/dev/null || echo "Could not open the browser automatically. Open: ${safe(openUrl({ url, openPath }))}"`,
+      `open ${q(target)} 2>/dev/null || echo "Could not open the browser automatically. Open: ${safe(target)}"`,
     );
   }
   return cmd.join(' && ');
@@ -271,7 +274,7 @@ export function createApp({ demos: registry, catalog, tags, catalogTags = {}, al
       kind: d.kind ?? byCatalogId.get(d.catalogId)?.kind ?? null,
       group: byCatalogId.get(d.catalogId)?.group ?? null,
       composeFile: d.composeFile ?? null,
-      startCommand: startCommand(d),
+      startCommand: startCommand({ ...d, proxyUrl: proxyOpenUrl(PROXY_PATHS[d.id], d.openPath) }),
       description: d.description,
       addedAt: d.addedAt ?? null,
       isNew: isNewDemo(d.addedAt, nowMs),
