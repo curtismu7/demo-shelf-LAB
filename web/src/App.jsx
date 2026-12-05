@@ -3,6 +3,7 @@ import { Card, Drawer } from "./Card.jsx";
 import { LABELS, BUCKETS, BUCKET_OF_STATE } from "./status.js";
 import ShelfLink from "./components/ShelfLink.jsx";
 import HelpDrawer from "./components/HelpDrawer.jsx";
+import ChatDrawer from "./components/ChatDrawer.jsx";
 
 const REFRESH_MS = 30000;
 // After Start returns, compose has only created the containers. The card keeps its spinner and the shelf looks again every
@@ -174,7 +175,12 @@ export default function App() {
   });
   const [open, setOpen] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatConfig, setChatConfig] = useState(null);
+  const chatBtn = useRef(null);
   const helpBtn = useRef(null);
+  const loadChatConfig = useCallback(() => call("/api/chat/config").then(setChatConfig).catch(() => setChatConfig({ configured: false })), []);
+  useEffect(() => { loadChatConfig(); }, [loadChatConfig]);
   const prev = useRef(null);
   const opener = useRef(null);
   const closeRef = useRef(null);
@@ -517,14 +523,18 @@ export default function App() {
   function showDetails(item) {
     opener.current = document.activeElement;
     setHelpOpen(false);
+    setChatOpen(false);
     setOpen({ planned: item.planned, id: item.id });
   }
   function closeDetails() {
     setOpen(null);
     opener.current?.focus?.();
   }
-  function openHelp() { setOpen(null); setHelpOpen(true); }
+  function openHelp() { setOpen(null); setChatOpen(false); setHelpOpen(true); }
   function closeHelp() { setHelpOpen(false); helpBtn.current?.focus?.(); }
+  function openChat() { setOpen(null); setHelpOpen(false); setChatOpen(true); loadChatConfig(); }
+  function closeChat() { setChatOpen(false); chatBtn.current?.focus?.(); }
+  async function startFromChat(id) { await act(id, "start"); }
 
   const items = useMemo(() => (data ? toItems(data) : []), [data]);
   const openItem = open && items.find((i) => i.planned === open.planned && i.id === open.id);
@@ -682,6 +692,7 @@ export default function App() {
           </button>
           <button type="button" onClick={refreshNow}>Refresh</button>
           <a className="top__link" href="#/verify" title="Mark demos Verified or In progress, with a note">Verification</a>
+          <button type="button" className="chat__open" ref={chatBtn} onClick={openChat} aria-haspopup="dialog" aria-expanded={chatOpen} data-testid="open-chat"><span className="chat__spark" aria-hidden="true">✦</span> Find a demo</button>
           <button type="button" ref={helpBtn} onClick={openHelp} aria-haspopup="dialog" aria-expanded={helpOpen}>Help</button>
         </div>
       </header>
@@ -896,6 +907,7 @@ export default function App() {
         )}
       </main>
       {helpOpen && <HelpDrawer onClose={closeHelp} />}
+      {chatOpen && chatConfig && <ChatDrawer config={chatConfig} demos={data?.demos || []} starting={starting} cardErrors={cardErrors} onStart={startFromChat} onClose={closeChat} />}
       {openItem && <Drawer item={openItem} present={present} onClose={closeDetails} closeRef={closeRef} tagGroups={tagGroups} />}
     </>
   );

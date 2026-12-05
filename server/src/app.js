@@ -11,6 +11,7 @@ import { isNewDemo, NEW_WINDOW_HOURS } from './registry.js';
 import { NOTE_MAX, STATUS_INFO, VerificationError } from './verification.js';
 import { profileOfCurrent, switchable, parseProfiles, PROFILES_PATH } from './gatewaySwitch.js';
 import { runChecks, RUNBOOK } from './privilegeSetup.js';
+import { createChat, registerChatRoutes } from './chat.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
@@ -107,7 +108,7 @@ function shelfOrigin(req) {
   return `${proto}://${host}`;
 }
 
-export function createApp({ demos: registry, catalog, tags, catalogTags = {}, allowStart = false, agent = null, inDocker = false, installSource = null, demoRoot = null, refreshWaitMs = 4000, loopbackOnly = true, webDist, fetchFn, exec, fileExists, shelfDir, now, random, wait, pingProductsCheck, lastRunning = null, networkLimit = undefined, maxRunningDemos = null, keepWarmMs = 0, verification = null }) {
+export function createApp({ demos: registry, catalog, tags, catalogTags = {}, allowStart = false, agent = null, inDocker = false, installSource = null, demoRoot = null, refreshWaitMs = 4000, loopbackOnly = true, webDist, fetchFn, exec, fileExists, shelfDir, now, random, wait, pingProductsCheck, lastRunning = null, networkLimit = undefined, maxRunningDemos = null, keepWarmMs = 0, verification = null, chat = null }) {
   const demos = expandWhere(registry);
   const app = express();
   app.disable('x-powered-by');
@@ -473,6 +474,8 @@ export function createApp({ demos: registry, catalog, tags, catalogTags = {}, al
     });
   }
   if (allowStart) app.use('/api', createControlRouter({ express, getDemos: () => registry, proxyAliases, onChange: (id) => { poller.invalidate(); install.invalidate(id); runningForget(); }, exec, fileExists, agent, inDocker, shelfDir, demoRoot, lastRunning, networkLimit, maxRunningDemos }));
+  // Chat can recommend, never dispatch. Every confirmed Start still uses the guarded control router above.
+  registerChatRoutes(app, chat || createChat({ demos: registry, catalog, tags }), { inDocker });
 
   // Gateway target switch (owner tool). Same caller guards as Start / Stop: loopback + same-origin.
   // The heavy lifting always runs on the host: host-run does it here; the containerised shelf asks

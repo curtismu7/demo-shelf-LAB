@@ -109,6 +109,8 @@ html[data-present] {
 }
 
 .note {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 10px 14px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -140,6 +142,7 @@ html[data-present] {
 /* Closed banners fold to one slim line; Show opens them again. */
 .note--strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -635,6 +638,247 @@ html[data-present] {
 .mono {
   font-size: 0.8rem;
 }
+
+/* Catalog assistant: a compact editorial side panel. Sources and confirmation stay
+   separate from generated prose so recommendations remain inspectable. */
+.chat {
+  width: min(32rem, 100%);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  border-left-color: var(--control-border);
+}
+
+.chat__spark {
+  margin-right: 3px;
+  color: var(--accent);
+}
+
+.chat__eyebrow {
+  margin: 0 0 3px;
+  color: var(--muted);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.chat__intro {
+  margin: 0;
+  color: var(--text-body);
+  line-height: 1.65;
+}
+
+.chat__empty,
+.chat__examples {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.chat__empty h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.chat__empty p,
+.chat__source p {
+  line-height: 1.6;
+}
+
+.chat__examples {
+  display: grid;
+  gap: 8px;
+}
+
+.chat__examples > p {
+  margin: 0 0 4px;
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+
+.chat__examples button {
+  padding: 10px 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 9px;
+  background: var(--control-bg);
+  cursor: pointer;
+}
+
+.chat__messages {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat__message {
+  display: grid;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+
+.chat__message--user {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px 12px 0 12px;
+  background: var(--surface-2);
+}
+
+.chat__role {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.chat__answer {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+
+.chat__citation {
+  font-weight: 650;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.chat__sources {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.chat__sources h3 {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+}
+
+.chat__source {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+
+.chat__source strong {
+  margin-right: 8px;
+}
+
+.chat__source p {
+  margin: 5px 0;
+  font-size: 0.83rem;
+}
+
+.chat__id {
+  color: var(--muted);
+  font: 0.75rem var(--font-mono, monospace);
+}
+
+.chat__hint,
+.chat__privacy {
+  color: var(--muted);
+  font-size: 0.77rem;
+  line-height: 1.55;
+}
+
+.chat__privacy {
+  margin: 0;
+}
+
+.chat__form {
+  display: grid;
+  gap: 7px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.chat__form label {
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+
+.chat__form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 82px;
+  max-height: 36vh;
+  padding: 11px;
+  font: inherit;
+  line-height: 1.5;
+  border: 1px solid var(--control-border);
+  border-radius: 9px;
+  background: var(--control-bg);
+  color: var(--text);
+}
+
+.chat__compose {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chat__compose span {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.chat__compose button,
+.chat__start,
+.chat__confirm > button {
+  border: 1px solid var(--control-border);
+  background: var(--control-bg);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.chat__confirm {
+  padding: 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.chat__confirm p {
+  margin: 6px 0 10px;
+  line-height: 1.5;
+}
+
+.chat__error {
+  padding: 10px 12px;
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--danger-text);
+}
+
+.chat__error p {
+  overflow-wrap: anywhere;
+}
+
+.chat__pending {
+  color: var(--muted);
+}
+
+@media (max-width: 600px) {
+  .chat {
+    padding: 14px;
+    gap: 14px;
+  }
+
+  .chat__compose {
+    align-items: flex-end;
+  }
+}
+
 
 /* Hover or keyboard focus: the box lights up in its spine colour (red Demo, blue Tester, grey Tool). Colour only, so it also
    applies with reduced motion; the lift below is motion and does not. */
