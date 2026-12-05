@@ -12,7 +12,6 @@ export const RESERVED_PORTS = {
   7841: 'ap-fed-identity-lab (Agent Privilege console mock, unregistered on purpose: AI-DEMO-Standalone #484)',
   7842: 'ap-self-hosted-lab (Agent Privilege console mock, unregistered on purpose: AI-DEMO-Standalone #484)',
   7843: 'ap-platform-agents-lab (Agent Privilege console mock, unregistered on purpose: AI-DEMO-Standalone #484)',
-  7845: 'agent-session-guard-LAB (D154, claimed 2026-12-04, being built; remove when its registry entry lands)',
 };
 
 // The next `count` free ports in the packed range, lowest first. `used` is any iterable of port numbers
