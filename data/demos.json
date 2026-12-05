@@ -846,7 +846,7 @@
       "catalogId": "D0",
       "kind": "Tool",
       "description": "A config-driven MCP resource server: banking and healthcare verticals defined by files, answered from bundled SQLite, token-protected (RFC 9728). Runs offline; loopback only.",
-      "url": "http://localhost:8081",
+      "url": "http://localhost:7844",
       "healthPath": "/api/health",
       "composeFile": "mcp-resource-server-LAB/docker-compose.yml",
       "tags": [

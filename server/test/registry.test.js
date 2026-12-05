@@ -170,7 +170,7 @@ describe('loadRegistry', () => {
     const pick = (id) => demos.find((d) => d.id === id);
     expect(pick('mcp-tools')).toMatchObject({ catalogId: 'D3', kind: 'Tester', url: 'http://localhost:4810', repo: 'https://github.com/curtismu7/mcp-tools-LAB' });
     expect(pick('mcp-scanner')).toMatchObject({ catalogId: 'D4', kind: 'Tester', url: 'http://localhost:4810', repo: 'https://github.com/curtismu7/mcp-tools-LAB' });
-    expect(pick('mcp-resource-server')).toMatchObject({ catalogId: 'D0', kind: 'Tool', url: 'http://localhost:8081', repo: 'https://github.com/curtismu7/mcp-resource-server-LAB' });
+    expect(pick('mcp-resource-server')).toMatchObject({ catalogId: 'D0', kind: 'Tool', url: 'http://localhost:7844', repo: 'https://github.com/curtismu7/mcp-resource-server-LAB' });
     const raw = JSON.parse(fs.readFileSync(seed, 'utf8')).demos; // the registry resolves composeFile to an absolute path; the seed keeps the portable form
     expect(Object.fromEntries(['mcp-tools', 'mcp-scanner', 'mcp-resource-server'].map((id) => [id, raw.find((d) => d.id === id).composeFile]))).toEqual({ 'mcp-tools': 'mcp-tools-LAB/docker-compose.yml', 'mcp-scanner': 'mcp-tools-LAB/docker-compose.yml', 'mcp-resource-server': 'mcp-resource-server-LAB/docker-compose.yml' });
     for (const id of ['mcp-tools', 'mcp-scanner', 'mcp-resource-server']) expect(pick(id).tags, id).toContain('mcp-server-built');
