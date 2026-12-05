@@ -90,7 +90,7 @@ function UrlCopy({ item, label }) {
   }, [state]);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(item.url);
+      await navigator.clipboard.writeText(item.proxyUrl || item.url);
       setState("copied");
     } catch {
       setState("blocked");
@@ -100,7 +100,7 @@ function UrlCopy({ item, label }) {
     <>
       <button type="button" onClick={copy}>Copy URL<span className="sr"> for {label}</span></button>
       <span className="box__copied" aria-hidden="true" data-state={state || undefined}>{state === "copied" ? "\u2713 Copied" : state === "blocked" ? "Blocked" : ""}</span>
-      {state === "blocked" && <code className="box__clone mono" title="The URL Open goes to">{item.url}</code>}
+      {state === "blocked" && <code className="box__clone mono" title="The URL Open goes to">{item.proxyUrl || item.url}</code>}
     </>
   );
 }
@@ -231,7 +231,7 @@ export function Drawer({ item, present, onClose, closeRef, tagGroups = [] }) {
         {item.verification && item.verification.status !== "none" && (<><dt>Verification</dt><dd><VerifyBadge mark={item.verification} /></dd></>)}
         {s.reason && (<><dt>Reason reported</dt><dd>{s.reason}</dd></>)}
         {s.demo?.version && (<><dt>Version</dt><dd>{s.demo.version}</dd></>)}
-        {!item.planned && (<><dt>Registered URL</dt><dd className="mono">{item.url}</dd></>)}
+        {!item.planned && (<><dt>URL</dt><dd className="mono">{item.proxyUrl || item.url}</dd></>)}
         {!item.planned && item.addedAt && (<><dt>Added to the shelf</dt><dd>{item.addedAt}</dd></>)}
         {!item.planned && item.repo && (<><dt>Repo</dt><dd className="mono">{item.repo}</dd></>)}
         {!present && item.install && item.install !== "unknown" && !item.planned && (<><dt>On this machine</dt><dd>{item.install === "not-installed" ? "Not installed" : item.imagesBuilt === false ? NOT_BUILT : "Installed"}</dd></>)}

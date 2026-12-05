@@ -112,6 +112,33 @@ describe("install states on a card", () => {
   });
 });
 
+describe("loopback URLs stay out of sight when the lab has a lab-proxy address", () => {
+  const PROXY = "https://local.ping-devops.com:8443/x/";
+  it("Details shows the proxy address as the URL, not the registered loopback one", async () => {
+    await render1([card("p", "Proxied P", { proxyUrl: PROXY })], "Proxied P");
+    fireEvent.click(cardOf("Proxied P").getByRole("button", { name: /Details/ }));
+    const d = screen.getByRole("dialog", { name: "Proxied P details" });
+    expect(within(d).getByText(PROXY)).toBeInTheDocument();
+    expect(within(d).queryByText("http://localhost:4500")).toBeNull();
+  });
+  it("Copy URL on a stopped lab copies the proxy address", async () => {
+    const writeText = vi.fn(async () => {});
+    clipboard(writeText);
+    await render1([card("p", "Proxied P", { proxyUrl: PROXY })], "Proxied P");
+    fireEvent.click(cardOf("Proxied P").getByRole("button", { name: /Copy URL/ }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(PROXY));
+  });
+  it("a lab with no proxy address still shows and copies its registered URL", async () => {
+    const writeText = vi.fn(async () => {});
+    clipboard(writeText);
+    await render1([card("n", "Plain N")], "Plain N");
+    fireEvent.click(cardOf("Plain N").getByRole("button", { name: /Copy URL/ }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("http://localhost:4500"));
+    fireEvent.click(cardOf("Plain N").getByRole("button", { name: /Details/ }));
+    expect(within(screen.getByRole("dialog", { name: "Plain N details" })).getByText("http://localhost:4500")).toBeInTheDocument();
+  });
+});
+
 describe("Copy clone command", () => {
   it("copies exactly git clone <repo>.git inside the click and says Copied", async () => {
     const writeText = vi.fn(async () => {});
