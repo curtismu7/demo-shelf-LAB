@@ -38,9 +38,12 @@ export function startScript({ composeFile, composeOverlays = [], url, openPath, 
     const shown = proxyUrl || url;
     const target = proxyUrl || openUrl({ url, openPath });
     const health = q(url.replace(/\/$/, '') + (healthPath || '/api/health'));
+    // A loopback https lab serves its own self-signed certificate: -k for that health wait only, never for another host.
+    const { protocol, hostname } = new URL(url);
+    const curl = protocol === 'https:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname) ? 'curl -ksfso' : 'curl -sfso';
     cmd.push(
       `echo "When it is up, the app is at: ${safe(shown)}"`,
-      `i=0; until curl -sfso /dev/null ${health} || [ $i -ge 24 ]; do i=$((i+1)); sleep 5; done`,
+      `i=0; until ${curl} /dev/null ${health} || [ $i -ge 24 ]; do i=$((i+1)); sleep 5; done`,
       `open ${q(target)} 2>/dev/null || echo "Could not open the browser automatically. Open: ${safe(target)}"`,
     );
   }
