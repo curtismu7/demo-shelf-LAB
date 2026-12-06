@@ -9,7 +9,8 @@ import https from 'node:https';
 import net from 'node:net';
 import { Readable } from 'node:stream';
 
-const LOOPBACK_NAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
+// The registered loopback names: the probe and the start command's `curl -k` skip the certificate check for these only.
+export const LOOPBACK_NAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 export function createProbeFetch({ probeHost, fetchImpl = fetch, request = http.request, httpsRequest = https.request }) {
   return function probeFetch(url, init = {}) {

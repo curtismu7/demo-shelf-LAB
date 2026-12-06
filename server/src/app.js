@@ -4,6 +4,7 @@ import express from 'express';
 import { composeArgs, createControlRouter, defaultExec, isLoopbackAddr, runningProjects } from './control.js';
 import { createInstallState } from './install.js';
 import { createPoller } from './poller.js';
+import { LOOPBACK_NAMES } from './probe.js';
 import { createNewApps } from './newApps.js';
 import { createPingProducts } from './pingProducts.js';
 import { hostedTags } from './tags.js';
@@ -40,7 +41,7 @@ export function startScript({ composeFile, composeOverlays = [], url, openPath, 
     const health = q(url.replace(/\/$/, '') + (healthPath || '/api/health'));
     // A loopback https lab serves its own self-signed certificate: -k for that health wait only, never for another host.
     const { protocol, hostname } = new URL(url);
-    const curl = protocol === 'https:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname) ? 'curl -ksfso' : 'curl -sfso';
+    const curl = protocol === 'https:' && LOOPBACK_NAMES.has(hostname) ? 'curl -ksfso' : 'curl -sfso';
     cmd.push(
       `echo "When it is up, the app is at: ${safe(shown)}"`,
       `i=0; until ${curl} /dev/null ${health} || [ $i -ge 24 ]; do i=$((i+1)); sleep 5; done`,

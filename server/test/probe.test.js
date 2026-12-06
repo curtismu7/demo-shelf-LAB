@@ -138,6 +138,11 @@ describe('probe fetch for a loopback https demo', () => {
     expect(seen).toEqual({ host: `127.0.0.1:${port}`, url: '/api/health' });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
+  it('host-run: reads a lab registered as https://localhost (the name both labs use)', async () => {
+    const res = await createProbeFetch({ probeHost: null })(`https://localhost:${port}/api/health`, { signal: AbortSignal.timeout(2000) });
+    expect(res.status).toBe(200);
+    expect(seen).toEqual({ host: `localhost:${port}`, url: '/api/health' });
+  });
   it('hands a redirect back unfollowed, with its location', async () => {
     const res = await createProbeFetch({ probeHost: '127.0.0.1' })(`https://127.0.0.1:${port}/redir`, { redirect: 'manual' });
     expect(res.status).toBe(302);

@@ -27,7 +27,7 @@ Two registered labs, `poppy-demo` (5450) and `poppy-verification` (7821), serve 
 - Changing either lab to serve HTTP.
 
 ## Protected / must not break
-- SSRF stance: the probe still fetches only the registered `url` + `healthPath` (and `/`); no request can choose the host. Certificate checks are skipped only for the three loopback names, whose traffic never leaves the machine, and only for an unauthenticated `GET`.
+- SSRF stance: the probe still fetches only the registered `url` + `healthPath` (and `/`); no request can choose the host. Certificate checks are skipped only for the three loopback names, whose traffic never leaves the machine. The health probe is an unauthenticated `GET`; the optional notice and metadata URLs share the fetch, so a loopback `https` value there is read the same way (documented in `docs/security.md`).
 - `docs/security.md` is updated to say loopback `https` is rewritten too, without certificate checks.
 
 ## Verification plan
