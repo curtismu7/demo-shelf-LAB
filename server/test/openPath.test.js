@@ -22,6 +22,12 @@ describe('openPath', () => {
     expect(s).toContain('curl -sfso /dev/null http://localhost:7805/api/health');
     expect(s.replace('curl -sfso /dev/null http://localhost:7805/api/health', '')).not.toMatch(/localhost|127\.0\.0\.1/);
   });
+  it('a loopback https demo (self-signed) gets curl -k in its health wait; http and other hosts do not', () => {
+    const tls = startScript({ ...base, url: 'https://localhost:5450', composeFile: '/tmp/a/docker-compose.yml' });
+    expect(tls).toContain('until curl -ksfso /dev/null https://localhost:5450/api/health');
+    expect(startScript({ ...base, composeFile: '/tmp/a/docker-compose.yml' })).toContain('until curl -sfso /dev/null http://localhost:7805/api/health');
+    expect(startScript({ ...base, url: 'https://mocks.example', composeFile: '/tmp/a/docker-compose.yml' })).toContain('until curl -sfso /dev/null https://mocks.example/api/health');
+  });
   it('validates openPath and keeps it', () => {
     expect(validateDemos([{ ...base, openPath: '/#/diagram' }])[0].openPath).toBe('/#/diagram');
     for (const bad of ['#/diagram', '//evil.com', '/../x', '/a b', 5]) {

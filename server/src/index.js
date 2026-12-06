@@ -68,7 +68,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const installSource = agent ? { fetch: () => agent.installs() }
       : allowStart ? (() => { const c = createInstallChecker({ getDemos: () => expandWhere(demos).filter((d) => d.where === 'installed'), shelfDir: root }); return { fetch: () => c.checkAll(), invalidate: (id) => c.invalidate(id) }; })()
       : null;
-    const fetchFn = process.env.SHELF_PROBE_HOST ? createProbeFetch({ probeHost: process.env.SHELF_PROBE_HOST }) : undefined;
+    // In a container the probe reaches loopback demos through SHELF_PROBE_HOST; host-run it is still needed for a loopback https demo.
+    const fetchFn = createProbeFetch({ probeHost: process.env.SHELF_PROBE_HOST || null });
     const untagged = untaggedPlanned(catalog, demos, catalogTags);
     if (untagged.length) console.warn(`${untagged.length} planned idea${untagged.length > 1 ? 's have' : ' has'} no tags (add to data/catalog-tags.json): ${untagged.join(', ')}`);
     const dataDir = path.resolve(process.env.SHELF_DATA_DIR || path.join(root, '.data'));
