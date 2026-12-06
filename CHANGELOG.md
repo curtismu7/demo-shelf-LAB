@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Registry and catalog: `recognize-lab` (D156, Demo, port 7852) joins the shelf, with the proxy path `/recognize/`. A scripted agent's risky tool call waits for a PingOne Recognize face approval bound to that one call. Mock is the offline default; Real is owner-run.
 - Catalog: D155 is Verify Transactions LAB, and the `verify-transactions-lab` registry entry carries it.
 - Registry: `verify-transactions-lab` (Demo, port 7849, no catalog id yet) joins the shelf, with the proxy path `/verify-transactions/`. It shows the PingOne Verify Transactions API pattern (create, then retrieve; poll vs completion callback; silent expiry). Mock is the offline default.
 - Ports: 7845 leaves the reserved list now that agent-session-guard-lab (D154) holds it in the registry (#130).
