@@ -640,6 +640,14 @@
       "group": "D",
       "oneLiner": "The PingOne Verify Transactions API pattern: a workflow adds identity verification with two operations (create, then retrieve), poll vs completion callback side by side; the callback is a knock, not the result, and expiry fires nothing. Mock is offline; Real is owner-run and UNVERIFIED.",
       "status": "active"
+    },
+    {
+      "id": "D156",
+      "name": "Face approval for agent actions",
+      "kind": "Demo",
+      "group": "D",
+      "oneLiner": "A scripted agent's risky tool call is held until the signed-in person approves it with a PingOne Recognize face check; the lab's server checks the signed result against that one call, person, agent and nonce before it runs. Mock is offline; Real is owner-run and UNVERIFIED.",
+      "status": "active"
     }
   ]
 }
