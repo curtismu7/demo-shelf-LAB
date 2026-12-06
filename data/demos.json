@@ -2566,6 +2566,30 @@
     "learning"
    ],
    "where": "installed"
+  },
+  {
+   "id": "recognize-lab",
+   "addedAt": "2026-12-06T12:47:55Z",
+   "name": "Face approval for agent actions",
+   "catalogId": "D156",
+   "kind": "Demo",
+   "description": "A scripted PingAir agent holds a big refund, a miles transfer or an email change until you approve it with a PingOne Recognize face check. The signed result is bound to that one call, person, agent and nonce, and checked before the call runs. Mock by default; Real is owner-run.",
+   "url": "http://localhost:7852",
+   "healthPath": "/api/health",
+   "composeFile": "recognize-LAB/docker-compose.yml",
+   "pingProducts": [],
+   "notes": "Catalog id D156. Docker: docker compose up --build -d (publishes 127.0.0.1:7852 only). Proxy: https://local.ping-devops.com:8443/recognize/. Mock needs no settings. Real (PingOne pi.flow sign-in and a live Recognize face check) needs the owner's RECOGNIZE_* settings in the lab's own .env; any placeholder keeps Real off.",
+   "repo": "https://github.com/curtismu7/recognize-LAB",
+   "tags": [
+    "pingone",
+    "ai-agent-security",
+    "agent-identity",
+    "human-in-the-loop",
+    "jwt",
+    "jwks",
+    "simulated"
+   ],
+   "where": "installed"
   }
  ]
 }
