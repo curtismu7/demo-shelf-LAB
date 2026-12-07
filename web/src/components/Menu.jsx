@@ -11,6 +11,8 @@ export function Menu({ label, icon, className = "", align = "right", testId, chi
     const onToggle = () => {
       if (!el.open) return;
       document.querySelectorAll("details.menu[open]").forEach((m) => { if (m !== el) m.open = false; });
+      // A menu that opens in place inside a chat reply card scrolls the panel just enough to be seen whole.
+      if (el.closest(".pick__ctrl")) el.querySelector(".menu__popover")?.scrollIntoView?.({ block: "nearest" });
     };
     const onDoc = (e) => { if (el.open && !el.contains(e.target)) el.open = false; };
     el.addEventListener("toggle", onToggle);

@@ -42,12 +42,13 @@ function answerNodes(text, citations, onShow) {
 // relative path would ask for /demo-shelf/branding/..., which the proxy does not route.
 const MARK = "/branding/ping-logo.png";
 
-function PickCard({ demo, onShow, onStart, startEnabled, launcherBusy, starting }) {
+function PickCard({ demo, onShow, onStart, startEnabled, launcherBusy, starting, controls }) {
   // A cited source that is not on this shelf has no status: it is not up and cannot be started from here.
   const onShelf = Boolean(demo.status);
   const up = onShelf && isUp(demo.status.state);
   const inst = installState(demo, up);
-  const rs = onShelf ? rowState(demo, { inst }) : { pill: "Not on this shelf", tone: "" };
+  const waiting = onShelf && !up && Boolean(starting[demo.id]) && !starting[demo.id].stalled;
+  const rs = onShelf ? rowState(demo, { inst, waiting }) : { pill: "Not on this shelf", tone: "" };
   const href = demo.proxyUrl || demo.url;
   const launcher = onShelf && !up && startEnabled && demo.where !== "mock" && onStart;
   const start = launcher ? startAvailability(demo, { startEnabled, busy: launcherBusy, starting: starting[demo.id] ? (starting[demo.id].stalled ? "stalled" : "starting") : null, install: inst }) : null;
@@ -56,17 +57,24 @@ function PickCard({ demo, onShow, onStart, startEnabled, launcherBusy, starting 
       <div className="pick__top">{onShow && onShelf ? <button type="button" className="pick__name" title="Show it in the list" onClick={() => onShow(demo)}>{demo.name}</button> : <strong>{demo.name}</strong>}<span className="pill" data-tone={rs.tone || undefined}>{rs.pill}</span></div>
       {demo.description && <p>{demo.description}</p>}
       <p className="chat__hint">{demo.documentation === "local" ? <>Local docs used: {demo.documents.join(", ")}</> : "Local documentation unavailable. Only the catalog summary was used."}</p>
+      {controls && onShelf ? (
+        <div className="pick__ctrl">
+          {controls}
+          {onShow && <button type="button" className="btn--link" onClick={() => onShow(demo)}>Show in list</button>}
+        </div>
+      ) : (
       <div className="pick__acts">
         {up && href && <a className="btn btn--primary btn--sm" href={href} target="_blank" rel="noreferrer">{demo.proxyUrl ? "Open via demo proxy ↗" : "Open demo ↗"}</a>}
         {launcher && inst === "not-installed" && <button type="button" className="btn btn--primary btn--sm" disabled title="Not installed on this machine. Its row's Actions menu has the install options.">Setup needed<span className="sr"> for {demo.name}</span></button>}
         {launcher && inst !== "not-installed" && <button type="button" className="btn btn--primary btn--sm" disabled={start.disabled} title={start.reason || undefined} onClick={() => onStart(demo.id)}>Start demo<span className="sr"> {demo.name}</span></button>}
         {onShow && <button type="button" className="btn--link" onClick={() => onShow(demo)}>Show in list</button>}
       </div>
+      )}
     </div>
   );
 }
 
-export default function ChatPanel({ open, onOpen, onClose, config, demos, presenting = false, startEnabled = true, launcherBusy = false, starting = {}, cardErrors = {}, onStart, onShow }) {
+export default function ChatPanel({ open, onOpen, onClose, config, demos, renderControls, presenting = false, startEnabled = true, launcherBusy = false, starting = {}, cardErrors = {}, onStart, onShow }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
@@ -163,7 +171,12 @@ export default function ChatPanel({ open, onOpen, onClose, config, demos, presen
                       <div className="chat__answer">
                         <span className="sr">Shelf assistant · {config.model}</span>
                         <p>{answerNodes(message.content, message.citations || [], onShow)}</p>
-                        {message.citations?.length > 0 && <div className="chat__picks" aria-label="Relevant apps">{message.citations.map((demo) => <PickCard key={demo.id} demo={demo} onShow={onShow} onStart={presenting ? undefined : onStart} startEnabled={startEnabled} launcherBusy={launcherBusy} starting={starting} />)}</div>}
+                        {message.citations?.length > 0 && <div className="chat__picks" aria-label="Relevant apps">{message.citations.map((cited) => {
+                          // The card follows the demo's live state, not the snapshot taken when the question was asked.
+                          const live = demos.find((d) => d.id === cited.id);
+                          const demo = live ? { ...cited, ...live } : cited;
+                          return <PickCard key={demo.id} demo={demo} controls={renderControls?.(demo.id, message.id)} onShow={onShow} onStart={presenting ? undefined : onStart} startEnabled={startEnabled} launcherBusy={launcherBusy} starting={starting} />;
+                        })}</div>}
                       </div>
                     </li>
                   ))}
@@ -176,7 +189,7 @@ export default function ChatPanel({ open, onOpen, onClose, config, demos, presen
               </ol>
               {proposed && <section className="chat__confirm" aria-label="Start demo confirmation"><strong>Start {proposed.name}?</strong><p>The assistant recommends this app. Nothing has been started yet.</p>{presenting ? <p className="chat__hint">Present a demo does not start demos. Choose Develop &amp; test to start it.</p> : <><button type="button" className="btn btn--primary btn--sm" disabled={start.disabled} title={start.reason || undefined} onClick={() => onStart(proposed.id)}>{start.label}</button>{start.reason && <p className="chat__hint">{start.reason}</p>}</>}</section>}
               {error && <div className="chat__error" role="alert"><p>{error.message}</p><button type="button" className="btn btn--sm" disabled={pending} onClick={() => ask(error.question)}>Try again</button></div>}
-              {proposed && cardErrors[proposed.id] && <div className="chat__error" role="alert"><p>{cardErrors[proposed.id]}</p></div>}
+              {proposed && cardErrors[proposed.id] && !renderControls && <div className="chat__error" role="alert"><p>{cardErrors[proposed.id]}</p></div>}
               <div ref={bottomRef} aria-hidden="true" />
             </div>
             <div className="chat__dock">

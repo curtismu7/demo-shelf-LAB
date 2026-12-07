@@ -93,7 +93,11 @@ export function rowState(item, { inst, waiting }) {
   return { pill: "Stopped", tone: "", next: "Start to use this demo", why: "Starts it in Docker." };
 }
 
-export function Card({ item, shown, startEnabled, present, busy, activeAction, starting, error, onAction, onCopy, onDetails }) {
+// The row's controls: one main button (Open demo / Start demo / Setup needed / Details), the Actions menu, and the notes
+// under them. The list row and Find a demo's reply cards both use it, so a demo found in the chat can be run from there.
+export function RowControls({ item, startEnabled, present, busy, activeAction, starting, error, onAction, onCopy, onDetails, menuTestId, announce = true }) {
+  // announce: false for a second copy of a row's controls (a chat reply card while the row is in the list), so a
+  // screen reader hears a start or an error once, from the row.
   const [copied, setCopied] = useState(null);
   useEffect(() => {
     if (!copied || copied.blocked) return undefined;
@@ -103,23 +107,6 @@ export function Card({ item, shown, startEnabled, present, busy, activeAction, s
   const details = (title = "Details & troubleshooting", hint = "What its state means, the fix, its address, ports and tags.") => (
     <MenuItem icon="info" title={title} hint={hint} onClick={() => onDetails(item)} />
   );
-
-  if (item.planned) {
-    const rs = rowState(item, {});
-    return (
-      <article className="row" data-planned="true" data-kind={item.kind || "none"} aria-label={`${item.name} (planned)`}>
-        <div className="row__id"><Icon name={KIND_ICON[item.kind] || "info"} /><div>
-          <h3>{item.name}</h3>
-          <p className="row__meta">{item.id} · {item.kind || "Item"} · wave {item.wave ?? "?"}</p>
-        </div></div>
-        <span className="pill">{rs.pill}</span>
-        <div className="row__next"><strong>{rs.next}</strong>{rs.why}</div>
-        <div className="row__acts">
-          <button type="button" className="btn" onClick={() => onDetails(item)}><Icon name="info" />Details<span className="sr"> for {item.name}</span></button>
-        </div>
-      </article>
-    );
-  }
 
   const s = item.status;
   const place = item.where === "mock" ? "Mock" : "Installed";
@@ -133,7 +120,6 @@ export function Card({ item, shown, startEnabled, present, busy, activeAction, s
   const href = item.proxyUrl || item.url;
   const launcher = !present && startEnabled && item.where !== "mock";
   const start = startAvailability(item, { startEnabled, busy, starting, install: inst });
-  const rs = rowState(item, { inst, waiting });
   const copy = async (text, what) => setCopied((await tryCopy(text)) ? { what } : { blocked: true, text });
 
   let main;
@@ -149,17 +135,10 @@ export function Card({ item, shown, startEnabled, present, busy, activeAction, s
   }
 
   return (
-    <article className="row" data-id={item.id} data-shown={shown || undefined} data-state={s.state} data-kind={item.kind || "none"} data-install={inst} aria-label={label}>
-      <div className="row__id"><Icon name={KIND_ICON[item.kind] || "info"} /><div>
-        <div className="row__title"><h3>{item.name}</h3>{item.isNew && <span className="row__new" title={item.addedAt ? `Added ${item.addedAt}` : undefined}>New</span>}<VerifyBadge mark={item.verification} /></div>
-        <p className="row__meta">{item.catalogId ?? "unlisted"} · {item.kind || "Item"} · {place}{s.runtime ? ` · ${s.runtime}` : ""}</p>
-        <p className="row__desc">{item.description}</p>
-      </div></div>
-      <span className="pill" data-tone={rs.tone || undefined}>{rs.pill}</span>
-      <div className="row__next"><strong>{rs.next}</strong>{rs.why}</div>
+    <>
       <div className="row__acts">
         {main}
-        <Menu label="Actions" testId={`actions-${item.id}`} summaryLabel={`Actions for ${label}`}>
+        <Menu label="Actions" testId={menuTestId || `actions-${item.id}`} summaryLabel={`Actions for ${label}`}>
           <MenuLabel>Actions for {item.name}</MenuLabel>
           {launcher && inst === "not-installed" ? (
             <>
@@ -190,14 +169,54 @@ export function Card({ item, shown, startEnabled, present, busy, activeAction, s
       </div>
       {(waiting || stalled || error || copied || (item.pingProducts || []).length > 0 || inst === "not-built") && (
         <div className="row__notes">
-          {waiting && <p className="row__msg" role="status"><span className="spin" aria-hidden="true" />Starting: waiting for {item.name} to answer. The first start can take a few minutes.</p>}
+          {waiting && <p className="row__msg" role={announce ? "status" : undefined}><span className="spin" aria-hidden="true" />Starting: waiting for {item.name} to answer. The first start can take a few minutes.</p>}
           {stalled && <p className="row__msg row__msg--warn">Started, but it is still not answering after 2 minutes. Check its container logs (docker compose logs).</p>}
           {!waiting && !stalled && inst === "not-built" && <p className="row__msg">{NOT_BUILT}.</p>}
-          {error && <p className="row__msg row__msg--bad" role="alert" data-testid="card-error">{error}</p>}
+          {error && <p className="row__msg row__msg--bad" role={announce ? "alert" : undefined} data-testid={announce ? "card-error" : "chat-card-error"}>{error}</p>}
           <CopyResult result={copied} />
           {(item.pingProducts || []).length > 0 && <PingProducts products={item.pingProducts} live={s.state !== "down"} />}
         </div>
       )}
+    </>
+  );
+}
+
+export function Card({ item, shown, startEnabled, present, busy, activeAction, starting, error, onAction, onCopy, onDetails }) {
+  if (item.planned) {
+    const rs = rowState(item, {});
+    return (
+      <article className="row" data-planned="true" data-kind={item.kind || "none"} aria-label={`${item.name} (planned)`}>
+        <div className="row__id"><Icon name={KIND_ICON[item.kind] || "info"} /><div>
+          <h3>{item.name}</h3>
+          <p className="row__meta">{item.id} · {item.kind || "Item"} · wave {item.wave ?? "?"}</p>
+        </div></div>
+        <span className="pill">{rs.pill}</span>
+        <div className="row__next"><strong>{rs.next}</strong>{rs.why}</div>
+        <div className="row__acts">
+          <button type="button" className="btn" onClick={() => onDetails(item)}><Icon name="info" />Details<span className="sr"> for {item.name}</span></button>
+        </div>
+      </article>
+    );
+  }
+
+  const s = item.status;
+  const place = item.where === "mock" ? "Mock" : "Installed";
+  const label = `${item.name} (${place})`;
+  const up = isUp(s.state);
+  const inst = present ? "unknown" : installState(item, up);
+  const waiting = !present && starting === "starting" && !up;
+  const rs = rowState(item, { inst, waiting });
+
+  return (
+    <article className="row" data-id={item.id} data-shown={shown || undefined} data-state={s.state} data-kind={item.kind || "none"} data-install={inst} aria-label={label}>
+      <div className="row__id"><Icon name={KIND_ICON[item.kind] || "info"} /><div>
+        <div className="row__title"><h3>{item.name}</h3>{item.isNew && <span className="row__new" title={item.addedAt ? `Added ${item.addedAt}` : undefined}>New</span>}<VerifyBadge mark={item.verification} /></div>
+        <p className="row__meta">{item.catalogId ?? "unlisted"} · {item.kind || "Item"} · {place}{s.runtime ? ` · ${s.runtime}` : ""}</p>
+        <p className="row__desc">{item.description}</p>
+      </div></div>
+      <span className="pill" data-tone={rs.tone || undefined}>{rs.pill}</span>
+      <div className="row__next"><strong>{rs.next}</strong>{rs.why}</div>
+      <RowControls item={item} startEnabled={startEnabled} present={present} busy={busy} activeAction={activeAction} starting={starting} error={error} onAction={onAction} onCopy={onCopy} onDetails={onDetails} />
     </article>
   );
 }
