@@ -761,7 +761,7 @@ details.menu[open] .menu__chevron { transform: rotate(180deg); }
   /* The narrower list keeps the actions in view: name, then the pill under it, actions on the right. */
   .page:has(.chat:not([hidden]):not(.chat--full)) .row { grid-template-columns: minmax(0, 1fr) auto; }
   .page:has(.chat:not([hidden]):not(.chat--full)) .row > .pill { grid-column: 1; grid-row: 2; margin-left: 29px; }
-  .page:has(.chat:not([hidden]):not(.chat--full)) .row__acts { grid-column: 2; grid-row: 1 / span 2; }
+  .page:has(.chat:not([hidden]):not(.chat--full)) .row > .row__acts { grid-column: 2; grid-row: 1 / span 2; }
   .page:has(.chat:not([hidden]):not(.chat--full)) .row__next { display: none; }
 }
 @media (max-width: 1100px) {
@@ -806,3 +806,12 @@ details.menu[open] .menu__chevron { transform: rotate(180deg); }
 .chat__citation { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .pick__name { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .pick__name:hover, .chat__citation:hover { color: var(--accent); }
+/* A reply card carries the row's controls: the main button and Actions, then Show in list. */
+.pick__ctrl { display: grid; gap: 8px; }
+.pick__ctrl .row__acts { justify-content: flex-start; flex-wrap: wrap; }
+.pick__ctrl .row__acts > .btn { min-width: 0; }
+.pick__ctrl > .btn--link { justify-self: start; }
+/* Inside the chat panel the Actions menu opens in place, pushing the card down, so the panel never clips it. */
+.pick__ctrl .menu__popover { position: static; width: auto; min-width: 0; margin-top: 6px; box-shadow: none; }
+.pick__ctrl .row__notes { display: grid; gap: 6px; }
+.pick__ctrl details.menu[open] { flex-basis: 100%; }

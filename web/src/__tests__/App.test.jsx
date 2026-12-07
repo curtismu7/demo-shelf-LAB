@@ -1458,3 +1458,41 @@ describe("a demo picked in the chat shows in the list", () => {
     expect(liveRegion()).toHaveTextContent("Demo C is shown in the list");
   });
 });
+
+describe("a reply card in Find a demo has the row's controls", () => {
+  const launcherShelf = () => { const b = shelf({ startEnabled: true, agent: "up" }); b.demos[1].canStart = true; b.demos[1].composeFile = "/x/b.yml"; return b; };
+  const chatWith = (body, citeId) => { const f = vi.fn(async (url, init = {}) => {
+    if (String(url) === "/api/info") return { ok: true, json: async () => INFO };
+    if (String(url) === "/api/chat/config") return { ok: true, json: async () => ({ configured: true, model: "m" }) };
+    if (String(url) === "/api/chat") return { ok: true, json: async () => ({ answer: "Here you go.", demoIds: [citeId], startProposal: null, sources: [{ id: citeId, documentation: "none", documents: [] }] }) };
+    if (init.method === "POST") return { ok: true, json: async () => ({ ok: true }) };
+    return { ok: true, json: async () => body };
+  }); vi.stubGlobal("fetch", f); return f; };
+  const ask = async () => {
+    fireEvent.click(screen.getByTestId("open-chat"));
+    fireEvent.click(await screen.findByRole("button", { name: "Find a short token-exchange demo" }));
+    return within(await screen.findByTestId("chat-panel")).findByTestId(/^chat-actions-/);
+  };
+  it("a stopped demo gets Start demo and an Actions menu; Start runs the same start as the row", async () => {
+    const f = chatWith(launcherShelf(), "b");
+    render(<App />);
+    await screen.findByText("Demo A");
+    const menuEl = await ask();
+    expect(menuEl).toHaveAttribute("data-testid", "chat-actions-b");
+    const panel = within(screen.getByTestId("chat-panel"));
+    fireEvent.click(panel.getByRole("button", { name: /^Start demo Demo B/ }));
+    await waitFor(() => expect(f.mock.calls.some(([url, init]) => init?.method === "POST" && String(url) === "/api/demos/b/start")).toBe(true));
+    expect(within(menuEl).getByRole("button", { name: /^Details & troubleshooting/ })).toBeInTheDocument();
+  });
+  it("a running demo gets Open demo, and Actions can stop it", async () => {
+    const f = chatWith(launcherShelf(), "a");
+    render(<App />);
+    await screen.findByText("Demo A");
+    const menuEl = await ask();
+    const panel = within(screen.getByTestId("chat-panel"));
+    expect(panel.getByRole("link", { name: /^Open demo Demo A/ })).toHaveAttribute("href", "http://localhost:4500");
+    menuEl.open = true;
+    fireEvent.click(within(menuEl).getByRole("button", { name: /^Stop this demo/ }));
+    await waitFor(() => expect(f.mock.calls.some(([url, init]) => init?.method === "POST" && String(url) === "/api/demos/a/stop")).toBe(true));
+  });
+});

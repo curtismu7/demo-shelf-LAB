@@ -42,7 +42,7 @@ function answerNodes(text, citations, onShow) {
 // relative path would ask for /demo-shelf/branding/..., which the proxy does not route.
 const MARK = "/branding/ping-logo.png";
 
-function PickCard({ demo, onShow, onStart, startEnabled, launcherBusy, starting }) {
+function PickCard({ demo, onShow, onStart, startEnabled, launcherBusy, starting, renderControls }) {
   // A cited source that is not on this shelf has no status: it is not up and cannot be started from here.
   const onShelf = Boolean(demo.status);
   const up = onShelf && isUp(demo.status.state);
@@ -56,17 +56,24 @@ function PickCard({ demo, onShow, onStart, startEnabled, launcherBusy, starting 
       <div className="pick__top">{onShow && onShelf ? <button type="button" className="pick__name" title="Show it in the list" onClick={() => onShow(demo)}>{demo.name}</button> : <strong>{demo.name}</strong>}<span className="pill" data-tone={rs.tone || undefined}>{rs.pill}</span></div>
       {demo.description && <p>{demo.description}</p>}
       <p className="chat__hint">{demo.documentation === "local" ? <>Local docs used: {demo.documents.join(", ")}</> : "Local documentation unavailable. Only the catalog summary was used."}</p>
+      {renderControls && onShelf ? (
+        <div className="pick__ctrl">
+          {renderControls(demo.id)}
+          {onShow && <button type="button" className="btn--link" onClick={() => onShow(demo)}>Show in list</button>}
+        </div>
+      ) : (
       <div className="pick__acts">
         {up && href && <a className="btn btn--primary btn--sm" href={href} target="_blank" rel="noreferrer">{demo.proxyUrl ? "Open via demo proxy ↗" : "Open demo ↗"}</a>}
         {launcher && inst === "not-installed" && <button type="button" className="btn btn--primary btn--sm" disabled title="Not installed on this machine. Its row's Actions menu has the install options.">Setup needed<span className="sr"> for {demo.name}</span></button>}
         {launcher && inst !== "not-installed" && <button type="button" className="btn btn--primary btn--sm" disabled={start.disabled} title={start.reason || undefined} onClick={() => onStart(demo.id)}>Start demo<span className="sr"> {demo.name}</span></button>}
         {onShow && <button type="button" className="btn--link" onClick={() => onShow(demo)}>Show in list</button>}
       </div>
+      )}
     </div>
   );
 }
 
-export default function ChatPanel({ open, onOpen, onClose, config, demos, presenting = false, startEnabled = true, launcherBusy = false, starting = {}, cardErrors = {}, onStart, onShow }) {
+export default function ChatPanel({ open, onOpen, onClose, config, demos, renderControls, presenting = false, startEnabled = true, launcherBusy = false, starting = {}, cardErrors = {}, onStart, onShow }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
@@ -163,7 +170,7 @@ export default function ChatPanel({ open, onOpen, onClose, config, demos, presen
                       <div className="chat__answer">
                         <span className="sr">Shelf assistant · {config.model}</span>
                         <p>{answerNodes(message.content, message.citations || [], onShow)}</p>
-                        {message.citations?.length > 0 && <div className="chat__picks" aria-label="Relevant apps">{message.citations.map((demo) => <PickCard key={demo.id} demo={demo} onShow={onShow} onStart={presenting ? undefined : onStart} startEnabled={startEnabled} launcherBusy={launcherBusy} starting={starting} />)}</div>}
+                        {message.citations?.length > 0 && <div className="chat__picks" aria-label="Relevant apps">{message.citations.map((demo) => <PickCard key={demo.id} demo={demo} onShow={onShow} onStart={presenting ? undefined : onStart} startEnabled={startEnabled} launcherBusy={launcherBusy} starting={starting} renderControls={renderControls} />)}</div>}
                       </div>
                     </li>
                   ))}

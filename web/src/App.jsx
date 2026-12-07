@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Card, Drawer } from "./Card.jsx";
+import { Card, Drawer, RowControls } from "./Card.jsx";
 import { LABELS, BUCKETS, BUCKET_OF_STATE } from "./status.js";
 
 // The live region uses the same words as the row pills.
@@ -537,6 +537,18 @@ export default function App() {
   function openChat() { setChatOpen(true); loadChatConfig(); }
   function closeChat() { setChatOpen(false); chatBtn.current?.focus?.(); }
   async function startFromChat(id) { await act(id, "start"); }
+  // A reply card in Find a demo gets the same main button and Actions menu as the demo's row, wired to the same handlers,
+  // so a demo the agent found can be opened, started, stopped or copied from the answer.
+  function controlsFor(id) {
+    const i = items.find((x) => !x.planned && x.id === id);
+    if (!i || !data) return null;
+    return (
+      <RowControls item={i} menuTestId={`chat-actions-${i.id}`} present={present} startEnabled={data.startEnabled} busy={busy || data.agent === "down" || data.agent === "token-rejected"}
+        starting={starting[i.id] ? (starting[i.id].stalled ? "stalled" : "starting") : null} error={cardErrors[i.id]}
+        activeAction={activeAction === `${i.id}/start` ? "start" : activeAction === `${i.id}/stop` ? "stop" : activeAction === `${i.id}/deploy` ? "deploy" : null}
+        onAction={act} onCopy={copy} onDetails={showDetails} />
+    );
+  }
   // Show in list (from a chat reply card): every filter off, the search set to that demo's name.
   // The row a chat pick asked for: scrolled into view and marked for a moment so the eye finds it.
   useEffect(() => {
@@ -986,7 +998,7 @@ export default function App() {
       )}
       {openItem && <Drawer item={openItem} present={present} onClose={closeDetails} closeRef={closeRef} tagGroups={tagGroups} />}
       <ChatPanel open={chatOpen} onOpen={openChat} onClose={closeChat} config={chatConfig} demos={data?.demos || []} startEnabled={data?.startEnabled} presenting={present}
-        launcherBusy={busy || data?.agent === "down" || data?.agent === "token-rejected"} starting={starting} cardErrors={cardErrors} onStart={startFromChat} onShow={showInList} />
+        launcherBusy={busy || data?.agent === "down" || data?.agent === "token-rejected"} starting={starting} cardErrors={cardErrors} onStart={startFromChat} onShow={showInList} renderControls={controlsFor} />
     </div>
   );
 }

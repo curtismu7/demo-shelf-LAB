@@ -11,6 +11,8 @@ export function Menu({ label, icon, className = "", align = "right", testId, chi
     const onToggle = () => {
       if (!el.open) return;
       document.querySelectorAll("details.menu[open]").forEach((m) => { if (m !== el) m.open = false; });
+      // An opened menu low on the page or in the chat panel scrolls just enough to be seen whole.
+      el.querySelector(".menu__popover")?.scrollIntoView?.({ block: "nearest" });
     };
     const onDoc = (e) => { if (el.open && !el.contains(e.target)) el.open = false; };
     el.addEventListener("toggle", onToggle);
