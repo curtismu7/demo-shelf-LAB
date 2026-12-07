@@ -68,7 +68,7 @@ describe("install states on a card", () => {
     const c = cardOf("Absent I");
     expect(c.getByText("Not installed")).toHaveClass("pill");
     expect(c.getByText("Setup is needed first")).toBeInTheDocument();
-    expect(c.getByText("Choose an install option in Actions.")).toBeInTheDocument();
+    expect(c.getByText("Its Actions menu says how to install it.")).toBeInTheDocument();
     expect(start("Absent I")).toHaveAccessibleName("Setup needed for Absent I (Installed)");
     expect(start("Absent I")).toBeDisabled();
     expect(start("Absent I")).toHaveAttribute("title", expect.stringMatching(/^Not installed on this machine. Get the repo next to the shelf/));

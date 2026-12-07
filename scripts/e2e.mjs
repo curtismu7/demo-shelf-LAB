@@ -97,7 +97,7 @@ async function fakesRun(browser) {
     // Running cards (Ready, Needs setup, Unknown, Up no contract) are listed before the ones that are not (Broken, Down).
     const order = await page.locator('article.row[data-state]').evaluateAll((els) => els.map((e) => !['down', 'broken'].includes(e.dataset.state)));
     check('running cards come first', order.indexOf(false) > 0 && order.lastIndexOf(true) < order.indexOf(false), JSON.stringify(order));
-    check('screen-reader announcement names the change', (await page.locator('[role=status].sr').innerText()).includes('Fake goes-down is now Down'));
+    check('screen-reader announcement names the change', (await page.locator('[role=status].sr').innerText()).includes('Fake goes-down is now Stopped'));
 
     // Filter and presentation view: filter with the search box.
     await page.getByRole('searchbox', { name: 'Search' }).fill('Fake needs-setup');

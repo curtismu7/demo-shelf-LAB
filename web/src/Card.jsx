@@ -88,7 +88,7 @@ export function rowState(item, { inst, waiting }) {
   if (s === "up-no-contract") return { pill: "Up (no health contract)", tone: "ok", next: "Open the demo", why: "It answers, but has no health check, so the shelf cannot tell if it is set up." };
   if (s === "unknown") return { pill: "Unknown", tone: "warn", next: "Open the demo", why: "It answered with a health reply the shelf could not read." };
   if (item.where === "mock") return { pill: "Stopped", tone: "", next: "A hosted copy", why: "Open it when it is up." };
-  if (inst === "not-installed") return { pill: "Not installed", tone: "bad", next: "Setup is needed first", why: "Choose an install option in Actions." };
+  if (inst === "not-installed") return { pill: "Not installed", tone: "bad", next: "Setup is needed first", why: "Its Actions menu says how to install it." };
   if (inst === "not-built") return { pill: "Stopped", tone: "", next: "Start to use this demo", why: "The first start builds it and can take a few minutes." };
   return { pill: "Stopped", tone: "", next: "Start to use this demo", why: "Starts it in Docker." };
 }
@@ -173,6 +173,7 @@ export function Card({ item, startEnabled, present, busy, activeAction, starting
             <>
               {details()}
               {item.repo && <MenuLink icon="code" title="Source & documentation" hint="Open the demo's GitHub repository." href={item.repo} />}
+              {clone && <MenuItem icon="copy" title="Copy install command" hint="git clone, to download it yourself. Runs nothing." onClick={() => copy(clone, "the install command")} />}
               <MenuDivider />
               {launcher && item.repo && !up && <MenuItem icon="download" title="Update code, then start" hint="Get the latest code (fast-forward only), then start it." disabled={busy || waiting} busy={activeAction === "deploy"} onClick={() => onAction(item.id, "deploy")} />}
               {item.startCommand && <MenuItem icon="copy" title="Copy start command" hint="For running this demo in a terminal yourself." onClick={async () => { const ok = await onCopy(item); setCopied(ok ? { what: "the start command" } : { blocked: true, text: item.startCommand }); }} />}

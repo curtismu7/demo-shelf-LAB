@@ -64,6 +64,16 @@ describe('Shelf assistant', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('start agent is not running');
     expect(start).not.toHaveBeenCalled();
   });
+  it('a reply card offers Start demo for a stopped cited demo, and says Not on this shelf for an unregistered source', async () => {
+    mockFetch(reply({ demoIds: ['a', 'x'], sources: [{ id: 'a', description: 'd', documentation: 'local', documents: [] }, { id: 'x', name: 'Elsewhere', url: 'http://localhost:4999', description: 'Not here', documentation: 'none', documents: [] }] }));
+    const start = vi.fn();
+    render(<ChatPanel open config={config} demos={demos} onStart={start} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Find a short token-exchange demo' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start demo ID-JAG kit' }));
+    expect(start).toHaveBeenCalledWith('a');
+    expect(screen.getByText('Not on this shelf')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open/ })).toBeNull();
+  });
   it('is a non-modal floating panel: closed, only the launcher shows, and it opens the panel', () => {
     const onOpen = vi.fn();
     const { rerender } = render(<ChatPanel open={false} onOpen={onOpen} config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);

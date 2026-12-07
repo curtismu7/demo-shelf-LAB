@@ -35,10 +35,15 @@ function answerNodes(text, citations) {
 }
 
 // One reply card per cited demo: its state in the shelf's words, Open when it is up, and Show in list.
-function PickCard({ demo, onShow }) {
-  const up = isUp(demo.status?.state);
-  const rs = rowState(demo, { inst: installState(demo, up) });
+function PickCard({ demo, onShow, onStart, startEnabled, launcherBusy, starting }) {
+  // A cited source that is not on this shelf has no status: it is not up and cannot be started from here.
+  const onShelf = Boolean(demo.status);
+  const up = onShelf && isUp(demo.status.state);
+  const inst = installState(demo, up);
+  const rs = onShelf ? rowState(demo, { inst }) : { pill: "Not on this shelf", tone: "" };
   const href = demo.proxyUrl || demo.url;
+  const launcher = onShelf && !up && startEnabled && demo.where !== "mock" && onStart;
+  const start = launcher ? startAvailability(demo, { startEnabled, busy: launcherBusy, starting: starting[demo.id] ? (starting[demo.id].stalled ? "stalled" : "starting") : null, install: inst }) : null;
   return (
     <div className="pick">
       <div className="pick__top"><strong>{demo.name}</strong><span className="pill" data-tone={rs.tone || undefined}>{rs.pill}</span></div>
@@ -46,6 +51,8 @@ function PickCard({ demo, onShow }) {
       <p className="chat__hint">{demo.documentation === "local" ? <>Local docs used: {demo.documents.join(", ")}</> : "Local documentation unavailable. Only the catalog summary was used."}</p>
       <div className="pick__acts">
         {up && href && <a className="btn btn--primary btn--sm" href={href} target="_blank" rel="noreferrer">{demo.proxyUrl ? "Open via demo proxy ↗" : "Open demo ↗"}</a>}
+        {launcher && inst === "not-installed" && <button type="button" className="btn btn--primary btn--sm" disabled title="Not installed on this machine. Its row's Actions menu has the install options.">Setup needed<span className="sr"> for {demo.name}</span></button>}
+        {launcher && inst !== "not-installed" && <button type="button" className="btn btn--primary btn--sm" disabled={start.disabled} title={start.reason || undefined} onClick={() => onStart(demo.id)}>Start demo<span className="sr"> {demo.name}</span></button>}
         {onShow && <button type="button" className="btn--link" onClick={() => onShow(demo)}>Show in list</button>}
       </div>
     </div>
@@ -66,6 +73,8 @@ export default function ChatPanel({ open, onOpen, onClose, config, demos, startE
   const drag = useRef(null);
   useEffect(() => { if (open) (config?.configured ? inputRef : closeRef).current?.focus(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { bottomRef.current?.scrollIntoView?.({ block: "nearest" }); }, [messages, pending]);
+  // A dragged panel goes back to its corner when the window is resized, so it is never left off screen.
+  useEffect(() => { const back = () => setPos(null); window.addEventListener("resize", back); return () => window.removeEventListener("resize", back); }, []);
 
   async function ask(text) {
     if (!text.trim() || !config?.configured || pending) return;
@@ -107,7 +116,7 @@ export default function ChatPanel({ open, onOpen, onClose, config, demos, startE
   const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant");
   const proposed = lastAssistant?.startProposal ? demos.find((demo) => demo.id === lastAssistant.startProposal) : null;
   const start = proposed ? startAvailability(proposed, { startEnabled, busy: launcherBusy, starting: starting[proposed.id] ? (starting[proposed.id].stalled ? "stalled" : "starting") : null, install: installState(proposed, isUp(proposed.status?.state)) }) : null;
-  const where = pos && !full ? { left: pos.x, top: pos.y, right: "auto", bottom: "auto" } : undefined;
+  const where = pos && !full && window.innerWidth >= 600 ? { left: pos.x, top: pos.y, right: "auto", bottom: "auto" } : undefined;
 
   return (
     <>
@@ -147,7 +156,7 @@ export default function ChatPanel({ open, onOpen, onClose, config, demos, startE
                       <div className="chat__answer">
                         <span className="sr">Shelf assistant · {config.model}</span>
                         <p>{answerNodes(message.content, message.citations || [])}</p>
-                        {message.citations?.length > 0 && <div className="chat__picks" aria-label="Relevant apps">{message.citations.map((demo) => <PickCard key={demo.id} demo={demo} onShow={onShow} />)}</div>}
+                        {message.citations?.length > 0 && <div className="chat__picks" aria-label="Relevant apps">{message.citations.map((demo) => <PickCard key={demo.id} demo={demo} onShow={onShow} onStart={onStart} startEnabled={startEnabled} launcherBusy={launcherBusy} starting={starting} />)}</div>}
                       </div>
                     </li>
                   ))}

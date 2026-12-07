@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, Drawer } from "./Card.jsx";
 import { LABELS, BUCKETS, BUCKET_OF_STATE } from "./status.js";
+
+// The live region uses the same words as the row pills.
+const SAY = { ready: "Ready to open", down: "Stopped" };
 import ShelfLink from "./components/ShelfLink.jsx";
 import HelpDrawer from "./components/HelpDrawer.jsx";
 import ChatPanel from "./components/ChatPanel.jsx";
@@ -147,6 +150,8 @@ export default function App() {
   // version changes — the choice survives reloads and restarts.
   const [releases, setReleases] = useState(null);
   const [notesOpen, setNotesOpen] = useState(false);
+  // Older shelves stored the last version whose notes were read here; it still counts as read.
+  const [releasesSeen] = useState(() => { try { return window.localStorage.getItem("shelf-releases-seen"); } catch { return null; } });
   const [notesHidden, setNotesHidden] = useState(() => {
     try { return window.localStorage.getItem("shelf-notes-hidden"); } catch { return null; }
   });
@@ -181,7 +186,7 @@ export default function App() {
       if (prev.current) {
         const changes = next.demos
           .filter((d) => prev.current[d.id] && prev.current[d.id] !== d.status.state)
-          .map((d) => `${d.name} is now ${LABELS[d.status.state] || d.status.state}`);
+          .map((d) => `${d.name} is now ${SAY[d.status.state] || LABELS[d.status.state] || d.status.state}`);
         if (changes.length) setAnnounce(changes.join(". "));
       }
       prev.current = Object.fromEntries(next.demos.map((d) => [d.id, d.status.state]));
@@ -279,7 +284,7 @@ export default function App() {
       setReleaseVersion(b.version);
     }).catch(() => { /* no release notes is fine */ });
   }, []);
-  const notesFresh = Boolean(releases?.notes && releaseVersion && notesHidden !== releaseVersion);
+  const notesFresh = Boolean(releases?.notes && releaseVersion && notesHidden !== releaseVersion && releasesSeen !== releaseVersion);
   const updatesFresh = hasUpdates && updatesKey !== updatesDismissed;
   // Close on the line: this set of updates and this version's notes stay quiet until either changes.
   const dismissLine = () => {
@@ -520,7 +525,11 @@ export default function App() {
   function closeChat() { setChatOpen(false); chatBtn.current?.focus?.(); }
   async function startFromChat(id) { await act(id, "start"); }
   // Show in list (from a chat reply card): every filter off, the search set to that demo's name.
-  function showInList(demo) { setStatus("all"); setWhere("all"); setNewOnly(false); setPicked(new Set()); setText(demo.name || demo.id); }
+  function showInList(demo) {
+    setStatus("all"); setWhere("all"); setNewOnly(false); setPicked(new Set()); setText(demo.name || "");
+    // Below 600 px the panel covers the page, so step out of it to show the row.
+    if (window.innerWidth < 600) setChatOpen(false);
+  }
 
   const items = useMemo(() => (data ? toItems(data) : []), [data]);
   const openItem = open && items.find((i) => i.planned === open.planned && i.id === open.id);
@@ -624,7 +633,7 @@ export default function App() {
     ["all", "All demos", items.length, ""],
     ["running", "Ready to open", counts.running || 0, "ok"],
     ["offline", "Stopped", counts.offline || 0, ""],
-    ["new", "Not installed", counts.new || 0, "bad"],
+    ["new", "Not deployed", counts.new || 0, "bad"],
   ];
   const resetFilters = () => { setText(""); setPicked(new Set()); setWhere("all"); setStatus("all"); setNewOnly(false); };
   const lineText = updatesFresh && updates.apps.length
@@ -638,7 +647,7 @@ export default function App() {
           <span className="head__mark"><Icon name="layers" size={24} /></span>
           <div>
             <h1>Demo Shelf</h1>
-            <p className="head__sub">Every Ping demo you can run on this Mac{releaseVersion && <> · <button type="button" className="btn--link" onClick={openNotes} aria-label={`Release notes, v${releaseVersion}`}>v{releaseVersion}</button></>}</p>
+            <p className="head__sub">Every Ping demo you can run on this Mac{releaseVersion ? <> · <button type="button" className="btn--link" onClick={openNotes} aria-label={`Release notes, v${releaseVersion}`}>v{releaseVersion}</button></> : hasUpdates ? <> · <button type="button" className="btn--link" onClick={openNotes}>What's new</button></> : null}</p>
           </div>
         </div>
         <div className="seg" role="group" aria-label="Mode" data-testid="mode">
@@ -716,7 +725,7 @@ export default function App() {
                 ))}
                 {(newTotal > 0 || newOnly) && (
                   <button type="button" aria-pressed={newOnly} disabled={!newOnly && newCount === 0} title={`Apps added to the shelf in the last ${data.newWindowHours ?? 48} hours`}
-                    onClick={() => setNewOnly((v) => !v)} data-testid="whats-new">
+                    onClick={() => { if (!newOnly) setStatus("all"); setNewOnly((v) => !v); }} data-testid="whats-new">
                     <span className="row__new" aria-hidden="true">New</span>Added in {data.newWindowHours ?? 48} h<span className="sr"> (the last {data.newWindowHours ?? 48} hours)</span><span className="side__n">{newCount}</span>
                   </button>
                 )}

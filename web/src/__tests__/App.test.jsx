@@ -85,9 +85,9 @@ describe("shelf page", () => {
     await screen.findByText("Demo A");
     expect(showBtn("All demos")).toHaveTextContent("4");
     expect(showBtn("Ready to open")).toHaveTextContent("2"); // Demo A (ready) + Demo C (up, no contract)
-    expect(side().queryByText("Deployed")).toBeNull(); // no separate Deployed entry: Ready + Stopped + Not installed add up to All
+    expect(side().queryByText("Deployed")).toBeNull(); // no separate Deployed entry: Ready + Stopped + Not deployed add up to All
     expect(showBtn("Stopped")).toHaveTextContent("1"); // Demo B (down)
-    expect(showBtn("Not installed")).toHaveTextContent("1"); // Passwordless (planned)
+    expect(showBtn("Not deployed")).toHaveTextContent("1"); // Passwordless (planned)
     expect(side().queryByText("New")).toBeNull(); // "New" is only the recently-added badge
     expect(within(screen.getByText("Demo A").closest("article")).getByRole("link", { name: /^Open demo/ })).toHaveAttribute("target", "_blank");
     expect(within(screen.getByText("Demo B").closest("article")).queryByRole("link", { name: /^Open demo/ })).toBeNull();
@@ -869,7 +869,7 @@ describe("tags", () => {
     fireEvent.click(showBtn("Stopped"));
     expect(seen()).toEqual(["Demo B"]);
     expect(showBtn("Ready to open")).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(showBtn("Not installed"));
+    fireEvent.click(showBtn("Not deployed"));
     expect(seen()).toEqual(["Passwordless"]);
 
     fireEvent.click(showBtn("All demos"));
@@ -883,8 +883,8 @@ describe("tags", () => {
     mockFetch(shelf({ planned: [] }));
     render(<App />);
     await screen.findByText("Demo A");
-    expect(showBtn("Not installed")).toHaveTextContent("0");
-    expect(showBtn("Not installed")).toBeDisabled();
+    expect(showBtn("Not deployed")).toHaveTextContent("0");
+    expect(showBtn("Not deployed")).toBeDisabled();
     fireEvent.click(showBtn("Ready to open"));
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "mfa" } }); // Demo B matches, but it is Stopped
     expect(screen.queryByText("Demo B")).toBeNull();
@@ -980,6 +980,17 @@ describe("Added in the last 48 h (sidebar)", () => {
   const withNew = () => shelf({ newWindowHours: 48, demos: shelf().demos.map((d) => ({ ...d, addedAt: d.id === "c" ? "2026-10-01" : "2026-11-09T07:06:25-06:00", isNew: d.id !== "c" })) });
   const newBtn = () => screen.getByTestId("whats-new");
   const newCount = () => newBtn().querySelector(".side__n").textContent;
+  it("pressing Added after Stopped shows every new demo, running or not: only one Show choice filters", async () => {
+    mockFetch(withNew());
+    render(<App />);
+    await screen.findByText("Demo A");
+    fireEvent.click(showBtn("Stopped"));
+    expect(screen.queryByText("Demo A")).toBeNull(); // Demo A is up
+    fireEvent.click(newBtn());
+    expect(showBtn("Stopped")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Demo A")).toBeInTheDocument();
+    expect(screen.getByText("Demo B")).toBeInTheDocument();
+  });
   it("shows the count of new demos; pressing it filters to them and pressing again shows all", async () => {
     mockFetch(withNew());
     render(<App />);
