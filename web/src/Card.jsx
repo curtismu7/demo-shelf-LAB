@@ -93,7 +93,7 @@ export function rowState(item, { inst, waiting }) {
   return { pill: "Stopped", tone: "", next: "Start to use this demo", why: "Starts it in Docker." };
 }
 
-export function Card({ item, startEnabled, present, busy, activeAction, starting, error, onAction, onCopy, onDetails }) {
+export function Card({ item, shown, startEnabled, present, busy, activeAction, starting, error, onAction, onCopy, onDetails }) {
   const [copied, setCopied] = useState(null);
   useEffect(() => {
     if (!copied || copied.blocked) return undefined;
@@ -149,7 +149,7 @@ export function Card({ item, startEnabled, present, busy, activeAction, starting
   }
 
   return (
-    <article className="row" data-state={s.state} data-kind={item.kind || "none"} data-install={inst} aria-label={label}>
+    <article className="row" data-id={item.id} data-shown={shown || undefined} data-state={s.state} data-kind={item.kind || "none"} data-install={inst} aria-label={label}>
       <div className="row__id"><Icon name={KIND_ICON[item.kind] || "info"} /><div>
         <div className="row__title"><h3>{item.name}</h3>{item.isNew && <span className="row__new" title={item.addedAt ? `Added ${item.addedAt}` : undefined}>New</span>}<VerifyBadge mark={item.verification} /></div>
         <p className="row__meta">{item.catalogId ?? "unlisted"} · {item.kind || "Item"} · {place}{s.runtime ? ` · ${s.runtime}` : ""}</p>

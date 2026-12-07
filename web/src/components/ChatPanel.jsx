@@ -10,7 +10,7 @@ import Icon from "./Icon.jsx";
 // mounted while closed, so reopening keeps the conversation. Same /api/chat contract as before.
 const EXAMPLES = ["Which demo shows MCP authorization?", "Find a short token-exchange demo", "How do I present the ID-JAG kit?"];
 
-function answerNodes(text, citations) {
+function answerNodes(text, citations, onShow) {
   // Model output is plain text. Only a server-cited registered demo gets a link; model URLs and HTML stay inert text.
   const matches = citations.flatMap((demo) => [
     { needle: `[${demo.name}]`, demo },
@@ -29,7 +29,10 @@ function answerNodes(text, citations) {
       break;
     }
   }
-  return chunks.filter((chunk) => chunk.text).map((chunk, i) => chunk.demo
+  // Picking a demo named in the answer shows it in the list; the reply card below it has Open.
+  return chunks.filter((chunk) => chunk.text).map((chunk, i) => chunk.demo && onShow && chunk.demo.status
+    ? <button key={i} type="button" className="chat__citation" title="Show it in the list" onClick={() => onShow(chunk.demo)}>{chunk.demo.name}</button>
+    : chunk.demo
     ? <a key={i} className="chat__citation" href={chunk.demo.proxyUrl || chunk.demo.url} target="_blank" rel="noreferrer">{chunk.demo.name}<span aria-hidden="true"> ↗</span></a>
     : <span key={i}>{chunk.text}</span>);
 }
@@ -50,7 +53,7 @@ function PickCard({ demo, onShow, onStart, startEnabled, launcherBusy, starting 
   const start = launcher ? startAvailability(demo, { startEnabled, busy: launcherBusy, starting: starting[demo.id] ? (starting[demo.id].stalled ? "stalled" : "starting") : null, install: inst }) : null;
   return (
     <div className="pick">
-      <div className="pick__top"><strong>{demo.name}</strong><span className="pill" data-tone={rs.tone || undefined}>{rs.pill}</span></div>
+      <div className="pick__top">{onShow && onShelf ? <button type="button" className="pick__name" title="Show it in the list" onClick={() => onShow(demo)}>{demo.name}</button> : <strong>{demo.name}</strong>}<span className="pill" data-tone={rs.tone || undefined}>{rs.pill}</span></div>
       {demo.description && <p>{demo.description}</p>}
       <p className="chat__hint">{demo.documentation === "local" ? <>Local docs used: {demo.documents.join(", ")}</> : "Local documentation unavailable. Only the catalog summary was used."}</p>
       <div className="pick__acts">
@@ -159,7 +162,7 @@ export default function ChatPanel({ open, onOpen, onClose, config, demos, presen
                       <span className="chat__avatar"><img src={MARK} alt="" className="chat__mark" /></span>
                       <div className="chat__answer">
                         <span className="sr">Shelf assistant · {config.model}</span>
-                        <p>{answerNodes(message.content, message.citations || [])}</p>
+                        <p>{answerNodes(message.content, message.citations || [], onShow)}</p>
                         {message.citations?.length > 0 && <div className="chat__picks" aria-label="Relevant apps">{message.citations.map((demo) => <PickCard key={demo.id} demo={demo} onShow={onShow} onStart={presenting ? undefined : onStart} startEnabled={startEnabled} launcherBusy={launcherBusy} starting={starting} />)}</div>}
                       </div>
                     </li>

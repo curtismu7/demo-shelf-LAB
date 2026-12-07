@@ -90,6 +90,20 @@ describe('Shelf assistant', () => {
     expect(launcher.querySelector('.chat-launcher__ai')).toHaveAttribute('aria-hidden', 'true');
     expect(launcher).toHaveAttribute('title', expect.stringMatching(/AI agent/));
   });
+  it('picking a demo, by its name in the answer or on its card, shows it in the list instead of opening it', async () => {
+    mockFetch();
+    const onShow = vi.fn();
+    render(<ChatPanel open config={config} demos={demos} onStart={vi.fn()} onShow={onShow} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Find a short token-exchange demo' }));
+    await screen.findByText(/shows a user-to-agent delegation flow/);
+    expect(screen.queryByRole('link', { name: 'ID-JAG kit' })).toBeNull(); // the answer no longer opens the app
+    const [inAnswer, onCard] = screen.getAllByRole('button', { name: 'ID-JAG kit' });
+    fireEvent.click(inAnswer);
+    fireEvent.click(onCard);
+    expect(onShow).toHaveBeenCalledTimes(2);
+    expect(onShow).toHaveBeenNthCalledWith(1, expect.objectContaining({ id: 'a' }));
+    expect(onShow).toHaveBeenNthCalledWith(2, expect.objectContaining({ id: 'a' }));
+  });
   it('is a non-modal floating panel: closed, only the launcher shows, and it opens the panel', () => {
     const onOpen = vi.fn();
     const { rerender } = render(<ChatPanel open={false} onOpen={onOpen} config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
