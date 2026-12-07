@@ -796,3 +796,6 @@ details.menu[open] .menu__chevron { transform: rotate(180deg); }
   .tasks__btn small { display: none; }
 }
 .side__also { margin: 8px 0 0; color: var(--muted); font-size: 0.76rem; }
+
+/* Find a demo is an agent: the sparkles mark says so at a glance (owner, 2026-12-07). */
+.btn__ai { font-size: 1rem; line-height: 1; }
