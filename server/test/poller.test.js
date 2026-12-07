@@ -175,6 +175,16 @@ describe('createPoller serves a stale result instead of making a request wait', 
   const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
   const state = async (poller) => (await poller.get()).d0.state;
 
+  it('peek never waits: null with no cache (and a poll starts behind it), then the cached answer', async () => {
+    const { s, poller } = rig();
+    const g = gate(); s.hold = g.p;
+    expect(poller.peek()).toBeNull();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(s.calls).toBeGreaterThan(0); // the poll it started is in flight
+    g.open(); s.hold = null;
+    await poller.get();
+    expect(poller.peek().d0.state).toBe('ready');
+  });
   it('past 10 s the old result comes back at once and a poll refreshes it behind the request', async () => {
     const { s, poller, advance } = rig();
     expect(await state(poller)).toBe('ready');
