@@ -97,14 +97,25 @@ describe('bounded retrieval', () => {
     const demos = [plain('c1', 'Alpha', 'an agent demo'), plain('c2', 'Beta', 'an agent demo'), plain('c3', 'Gamma', 'an agent demo'), plain('rare', 'Zulu', 'runs on aws')];
     expect(retrieveDemos(demos, {}, {}, 'agent aws')[0].topic.id).toBe('rare');
   });
-  it('a question that matches nothing gets two candidates, never the registry', () => {
+  it('a question that matches nothing gets no candidates', () => {
     const demos = Array.from({ length: 6 }, (_, i) => plain(`n${i}`, `Name ${i}`, 'text'));
-    expect(retrieveDemos(demos, {}, {}, 'hello')).toHaveLength(2);
+    expect(retrieveDemos(demos, {}, {}, 'hello')).toEqual([]);
   });
-  it('a word every demo contains, or a field name, is not a match: such a question falls back to two', () => {
-    const demos = Array.from({ length: 6 }, (_, i) => plain(`k${i}`, `Kit ${i}`, 'a shared lab'));
-    expect(retrieveDemos(demos, {}, {}, 'lab')).toHaveLength(2);
-    expect(retrieveDemos(demos, {}, {}, 'kind description tags')).toHaveLength(2);
+  it('a no-match question sends the model an empty candidate list, and any ids it returns are dropped', async () => {
+    const demos = [plain('a', 'Alpha', 'oauth'), plain('b', 'Bravo', 'mfa')];
+    const provider = fetchReply({ answer: 'No demo on this shelf matched.', demoIds: ['a'] });
+    const result = await createChat({ demos, env, fetchFn: provider }).ask({ message: 'hello there' });
+    expect(sentIds(provider)).toEqual([]);
+    expect(JSON.parse(provider.mock.calls[0][1].body).messages[0].content).toContain('When the candidate list is empty');
+    expect([result.status, result.body.demoIds, result.body.sources]).toEqual([200, [], []]);
+  });
+  it('on a one-demo shelf a question naming the demo still finds it', () => {
+    expect(retrieveDemos([plain('a', 'Alpha', 'oauth')], {}, {}, 'Alpha').map(({ topic }) => topic.id)).toEqual(['a']);
+  });
+  it('a word every demo contains, or a field name, is not a match', () => {
+    const demos = Array.from({ length: 6 }, (_, i) => plain(`k${i}`, `Kit ${i}`, 'a shared kit'));
+    expect(retrieveDemos(demos, {}, {}, 'kit')).toEqual([]);
+    expect(retrieveDemos(demos, {}, {}, 'kind description tags')).toEqual([]);
   });
   it('every tied candidate gets its own share of the documentation budget', async () => {
     const demos = ['top', 'b1', 'd1', 'z1'].map((id) => {
