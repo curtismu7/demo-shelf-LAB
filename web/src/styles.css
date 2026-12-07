@@ -795,3 +795,4 @@ details.menu[open] .menu__chevron { transform: rotate(180deg); }
   .tasks__btn { align-items: center; }
   .tasks__btn small { display: none; }
 }
+.side__also { margin: 8px 0 0; color: var(--muted); font-size: 0.76rem; }

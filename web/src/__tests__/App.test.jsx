@@ -1331,6 +1331,90 @@ describe("task switch (concept 3): presets over the same controls", () => {
     expect(shownNames()).toEqual(["Demo C"]);
   });
 
+  // The chat answers by citing one demo; the rest of the API is the shelf body.
+  const chatFetch = (body, citeId, extra = {}) => vi.stubGlobal("fetch", vi.fn(async (url) => {
+    if (String(url) === "/api/info") return { ok: true, json: async () => INFO };
+    if (String(url) === "/api/chat/config") return { ok: true, json: async () => ({ configured: true, model: "m" }) };
+    if (String(url) === "/api/chat") return { ok: true, json: async () => ({ answer: "Try this one.", demoIds: [citeId], startProposal: null, sources: [{ id: citeId, documentation: "none", documents: [] }], ...extra }) };
+    return { ok: true, json: async () => body };
+  }));
+  const askAndShow = async () => {
+    fireEvent.click(screen.getByTestId("open-chat"));
+    fireEvent.click(await screen.findByRole("button", { name: "Find a short token-exchange demo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show in list" }));
+  };
+
+  it("Show in list from Present: a stopped demo is shown in Explore all demos, a running one stays in Present", async () => {
+    chatFetch(useCaseShelf(), "b");
+    render(<App />);
+    await screen.findByText("Demo A");
+    fireEvent.click(taskBtn("Present a demo"));
+    await askAndShow();
+    expect(taskBtn("Explore all demos")).toHaveAttribute("aria-pressed", "true");
+    expect(shownNames()).toEqual(["Demo B"]);
+  });
+
+  it("Show in list from Present keeps a running demo in Present, running only", async () => {
+    chatFetch(useCaseShelf(), "a");
+    render(<App />);
+    await screen.findByText("Demo A");
+    fireEvent.click(taskBtn("Present a demo"));
+    await askAndShow();
+    expect(taskBtn("Present a demo")).toHaveAttribute("aria-pressed", "true");
+    expect(shownNames()).toEqual(["Demo A"]);
+    expect(screen.queryByRole("button", { name: "Reset filters" })).not.toBeNull(); // the search is the only change
+  });
+
+  it("the chat offers no Start while presenting, and says where to start it", async () => {
+    chatFetch(useCaseShelf({ startEnabled: true, agent: "up" }), "b", { startProposal: "b" });
+    render(<App />);
+    await screen.findByText("Demo A");
+    fireEvent.click(taskBtn("Present a demo"));
+    fireEvent.click(screen.getByTestId("open-chat"));
+    fireEvent.click(await screen.findByRole("button", { name: "Find a short token-exchange demo" }));
+    expect(await screen.findByText(/Present a demo does not start demos/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Start (demo )?Demo B/ })).toBeNull();
+  });
+
+  it("an address tag from another group is named in Present and can be cleared; several collections show as pressed", async () => {
+    window.localStorage.setItem("shelf-task", "present");
+    window.history.replaceState(null, "", "/?tags=agents,tools,real");
+    const body = useCaseShelf();
+    body.tagGroups.push({ id: "mode", label: "Simulated or real", tags: [{ id: "real", label: "Real" }] });
+    body.demos = body.demos.map((d) => ({ ...d, tags: [...(d.tags || []), ...(d.id === "a" ? ["real"] : [])] }));
+    mockFetch(body);
+    render(<App />);
+    await screen.findByText("Demo A");
+    expect(collections().getByRole("button", { name: /^AI agent security/ })).toHaveAttribute("aria-pressed", "true");
+    expect(collections().getByRole("button", { name: /^Tools/ })).toHaveAttribute("aria-pressed", "true");
+    expect(shownNames()).toEqual(["Demo A"]); // Real narrows it
+    expect(screen.getByTestId("present-also")).toHaveTextContent("Also filtered by Real.");
+    fireEvent.click(within(screen.getByTestId("present-also")).getByRole("button", { name: "Clear" }));
+    expect(screen.queryByTestId("present-also")).toBeNull();
+    expect(shownNames()).toEqual(["Demo A", "Demo C"]);
+  });
+
+  it("a running row in Present has no Start or Stop in its Actions", async () => {
+    mockFetch(useCaseShelf({ startEnabled: true, agent: "up" }));
+    render(<App />);
+    await screen.findByText("Demo A");
+    expect(actionsOf("Demo A").queryByRole("button", { name: /^Stop this demo/ })).not.toBeNull();
+    fireEvent.click(taskBtn("Present a demo"));
+    expect(actionsOf("Demo A").queryByRole("button", { name: /^Stop this demo/ })).toBeNull();
+    expect(actionsOf("Demo A").queryByRole("button", { name: /^Update code/ })).toBeNull();
+  });
+
+  it("an empty collection in Present says no running demo matches, not the tag explanation", async () => {
+    mockFetch(useCaseShelf());
+    render(<App />);
+    await screen.findByText("Demo A");
+    fireEvent.click(taskBtn("Present a demo"));
+    fireEvent.click(collections().getByRole("button", { name: /^AI agent security/ }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
+    expect(screen.getByText(/No running demo matches. Choose Develop & test/)).toBeInTheDocument();
+    expect(screen.queryByText(/Planned ideas carry no Simulated/)).toBeNull();
+  });
+
   it("with no Use cases group Present shows All ready demos alone; with nothing running it says where to go", async () => {
     mockFetch(shelf({ demos: shelf().demos.map((d) => ({ ...d, status: st("down") })) }));
     render(<App />);

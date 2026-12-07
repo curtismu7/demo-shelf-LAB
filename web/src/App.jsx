@@ -7,6 +7,7 @@ const SAY = { ready: "Ready to open", down: "Stopped" };
 import ShelfLink from "./components/ShelfLink.jsx";
 import HelpDrawer from "./components/HelpDrawer.jsx";
 import ChatPanel from "./components/ChatPanel.jsx";
+import { isUp } from "./startAvailability.js";
 import Icon from "./components/Icon.jsx";
 import { Menu, MenuDivider, MenuItem, MenuLabel } from "./components/Menu.jsx";
 
@@ -537,7 +538,10 @@ export default function App() {
   async function startFromChat(id) { await act(id, "start"); }
   // Show in list (from a chat reply card): every filter off, the search set to that demo's name.
   function showInList(demo) {
-    setStatus("all"); setWhere("all"); setNewOnly(false); setPicked(new Set()); setText(demo.name || "");
+    // In Present only running demos are listed: a demo that is not running is shown in Explore all demos instead.
+    if (present && !isUp(demo.status?.state)) chooseTask("explore");
+    else { setStatus(present ? "running" : "all"); setWhere("all"); setNewOnly(false); setPicked(new Set()); }
+    setText(demo.name || "");
     // Below 600 px the panel covers the page, so step out of it to show the row.
     if (window.innerWidth < 600) setChatOpen(false);
   }
@@ -658,7 +662,9 @@ export default function App() {
   }
   // Present's collections: the Use cases tag group, one at a time, counted over the running demos.
   const useCases = tagGroups.find((g) => g.id === "usecase");
-  const collection = useCases ? useCases.tags.find((t) => picked.has(t.id))?.id ?? "" : "";
+  const anyCollection = Boolean(useCases?.tags.some((t) => picked.has(t.id)));
+  // Tags from other groups (an old ?tags= link) still filter in Present, so name them where they can be cleared.
+  const otherInPresent = tagGroups.filter((g) => g.id !== "usecase").flatMap((g) => g.tags.filter((t) => picked.has(t.id)));
   const readyAll = items.filter((i) => passesBase(i) && passesTags(i, "usecase") && passesNew(i)).length;
   const lineText = updatesFresh && updates.apps.length
     ? `${updates.apps.length} new ${updates.apps.length === 1 ? "lab" : "labs"} in the last ${data?.newWindowHours ?? 48} hours.`
@@ -749,12 +755,17 @@ export default function App() {
             <>
               <h2 className="side__h">Collections</h2>
               <nav className="side__nav" aria-label="Collections">
-                <button type="button" aria-pressed={!collection} onClick={() => setPicked(new Set())}>All ready demos<span className="side__n">{readyAll}</span></button>
+                <button type="button" aria-pressed={!anyCollection} onClick={() => setPicked(new Set())}>All ready demos<span className="side__n">{readyAll}</span></button>
                 {(useCases?.tags || []).map((t) => {
                   const n = tagCounts[t.id] ?? 0;
-                  return <button key={t.id} type="button" aria-pressed={collection === t.id} disabled={collection !== t.id && n === 0} title={t.hint} onClick={() => setPicked(new Set([t.id]))}>{t.label}<span className="side__n">{n}</span></button>;
+                  return <button key={t.id} type="button" aria-pressed={picked.has(t.id)} disabled={!picked.has(t.id) && n === 0} title={t.hint} onClick={() => setPicked(new Set([t.id]))}>{t.label}<span className="side__n">{n}</span></button>;
                 })}
               </nav>
+              {otherInPresent.length > 0 && (
+                <p className="side__also" data-testid="present-also">Also filtered by {otherInPresent.map((t) => t.label).join(", ")}.{" "}
+                  <button type="button" className="btn--link" onClick={() => setPicked(new Set([...picked].filter((id) => useCases?.tags.some((t) => t.id === id))))}>Clear</button>
+                </p>
+              )}
               <h2 className="side__h">Narrow down</h2>
               <form className="side__form" role="search" onSubmit={(e) => e.preventDefault()}>
                 <label className="field">Search
@@ -912,7 +923,7 @@ export default function App() {
                     ? `Nothing was added in the last ${data.newWindowHours ?? 48} hours. Press Added in ${data.newWindowHours ?? 48} h again to see every demo.`
                     : where === "mock" && !items.some((i) => i.where === "mock")
                     ? "No mock copies yet."
-                    : present && !text.trim() && !picked.size ? "No demo is running. Choose Develop & test to start one, or Explore all demos to see them all."
+                    : present ? (text.trim() || picked.size ? "No running demo matches." : "No demo is running.") + " Choose Develop & test to start one, or Explore all demos to see them all."
                     : picked.size ? "Nothing matches these tags and filters. Planned ideas carry no Simulated or Real tag, so picking one of those hides them." : "No demos match these filters."}
                   {" "}<button type="button" className="btn--link" onClick={resetFilters}>Reset filters</button>
                 </p>
@@ -963,7 +974,7 @@ export default function App() {
         </aside>
       )}
       {openItem && <Drawer item={openItem} present={present} onClose={closeDetails} closeRef={closeRef} tagGroups={tagGroups} />}
-      <ChatPanel open={chatOpen} onOpen={openChat} onClose={closeChat} config={chatConfig} demos={data?.demos || []} startEnabled={data?.startEnabled}
+      <ChatPanel open={chatOpen} onOpen={openChat} onClose={closeChat} config={chatConfig} demos={data?.demos || []} startEnabled={data?.startEnabled} presenting={present}
         launcherBusy={busy || data?.agent === "down" || data?.agent === "token-rejected"} starting={starting} cardErrors={cardErrors} onStart={startFromChat} onShow={showInList} />
     </div>
   );

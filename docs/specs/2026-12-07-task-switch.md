@@ -43,7 +43,7 @@ Everything in `2026-12-07-list-ui-consumer-chat.md` "Protected"; the `?q=` / `?t
 ## Evidence (2026-12-07)
 - The gate ran locally because the Air was unreachable:
   - server: 500 tests pass;
-  - web: 176 tests pass, 9 of them new task-switch tests;
+  - web: 182 tests pass, 15 of them new task-switch tests (6 added for the review fixes);
   - `npm run build`: OK;
   - `npm run e2e`: 17/17;
   - `npm run doctor`: all ok except "port 4400 in use", which is the live shelf.
