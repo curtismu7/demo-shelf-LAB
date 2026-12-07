@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import ChatDrawer from '../components/ChatDrawer.jsx';
+import ChatPanel from '../components/ChatPanel.jsx';
 
 const demos = [{ id: 'a', name: 'ID-JAG kit', catalogId: 'C1', description: 'Identity proofing for agents', url: 'http://localhost:18080', proxyUrl: 'https://local.ping-devops.com:8443/id-jag-kit/', canStart: true, status: { state: 'down' } }];
 const config = { configured: true, model: 'small-model' };
@@ -10,14 +10,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('Shelf assistant', () => {
   it('explains the required model configuration without AI-imitation or disabling the launcher', () => {
-    render(<ChatDrawer config={{ configured: false }} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
+    render(<ChatPanel open config={{ configured: false }} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
     expect(screen.getByTestId('chat-not-configured')).toHaveTextContent('AI not configured');
     expect(screen.getByText(/Search/)).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).toBeNull();
   });
   it('renders a grounded answer, registered citation and local document names', async () => {
     const fetch = mockFetch();
-    render(<ChatDrawer config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
+    render(<ChatPanel open config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Find a short token-exchange demo' }));
     expect(await screen.findByText(/shows a user-to-agent delegation flow/)).toBeInTheDocument();
     expect(screen.getByText(/Local docs used: README.md, docs\/talk-track.md/)).toBeInTheDocument();
@@ -27,10 +27,10 @@ describe('Shelf assistant', () => {
   it('bounds history to the last eight turns and uses the user question on retry', async () => {
     const fetch = vi.fn().mockResolvedValueOnce({ ok: false, json: async () => ({ message: 'Model unavailable; no action ran.' }) }).mockResolvedValueOnce(reply());
     vi.stubGlobal('fetch', fetch);
-    render(<ChatDrawer config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
+    render(<ChatPanel open config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
     const input = screen.getByRole('textbox', { name: 'Your demo question' });
     fireEvent.change(input, { target: { value: 'A presentation question' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ask the Shelf' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Model unavailable');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
@@ -44,9 +44,9 @@ describe('Shelf assistant', () => {
   it('a proposed launch still needs the named Start click and sends no model-supplied command', async () => {
     const fetch = mockFetch(reply({ startProposal: 'a', demoIds: ['a'] }));
     const start = vi.fn();
-    render(<ChatDrawer config={config} demos={demos} onStart={start} onClose={() => {}} />);
+    render(<ChatPanel open config={config} demos={demos} onStart={start} onClose={() => {}} />);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Please start the ID-JAG kit' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ask the Shelf' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText(/Nothing has been started yet/)).toBeInTheDocument();
     expect(start).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Start ID-JAG kit' }));
@@ -56,22 +56,36 @@ describe('Shelf assistant', () => {
   it('surfaces a refused launch in the drawer and cannot start an unavailable app', async () => {
     mockFetch(reply({ startProposal: 'a' }));
     const start = vi.fn();
-    const { rerender } = render(<ChatDrawer config={config} demos={demos} onStart={start} onClose={() => {}} />);
+    const { rerender } = render(<ChatPanel open config={config} demos={demos} onStart={start} onClose={() => {}} />);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Start ID-JAG' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ask the Shelf' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await screen.findByText(/Nothing has been started yet/);
-    rerender(<ChatDrawer config={config} demos={demos} onStart={start} cardErrors={{ a: 'Start did not run: start agent is not running.' }} onClose={() => {}} />);
+    rerender(<ChatPanel open config={config} demos={demos} onStart={start} cardErrors={{ a: 'Start did not run: start agent is not running.' }} onClose={() => {}} />);
     expect(screen.getByRole('alert')).toHaveTextContent('start agent is not running');
     expect(start).not.toHaveBeenCalled();
   });
-  it('keeps keyboard focus inside the modal drawer', () => {
-    render(<ChatDrawer config={{ configured: false }} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
-    const close = screen.getByRole('button', { name: 'Close' });
-    close.focus();
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Tab', shiftKey: true });
-    expect(close).toHaveFocus();
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Tab' });
-    expect(close).toHaveFocus();
+  it('is a non-modal floating panel: closed, only the launcher shows, and it opens the panel', () => {
+    const onOpen = vi.fn();
+    const { rerender } = render(<ChatPanel open={false} onOpen={onOpen} config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByTestId('chat-launcher'));
+    expect(onOpen).toHaveBeenCalled();
+    rerender(<ChatPanel open onOpen={onOpen} config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
+    expect(screen.getByRole('dialog', { name: 'Demo Shelf assistant' })).toHaveAttribute('aria-modal', 'false');
+    expect(screen.queryByTestId('chat-launcher')).toBeNull();
+    expect(screen.getByText('How can I help?')).toBeInTheDocument();
+  });
+  it('Start over clears the conversation and Show in list hands the demo to the page', async () => {
+    mockFetch();
+    const onShow = vi.fn();
+    render(<ChatPanel open config={config} demos={demos} onStart={vi.fn()} onShow={onShow} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Find a short token-exchange demo' }));
+    await screen.findByText(/shows a user-to-agent delegation flow/);
+    fireEvent.click(screen.getByRole('button', { name: 'Show in list' }));
+    expect(onShow).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    expect(screen.queryByText(/shows a user-to-agent delegation flow/)).toBeNull();
+    expect(screen.getByText('How can I help?')).toBeInTheDocument();
   });
   it.each([
     { props: { launcherBusy: true }, text: 'other Shelf action' },
@@ -80,9 +94,9 @@ describe('Shelf assistant', () => {
   ])('uses the card guards before offering a Start: $text', async ({ props, text }) => {
     mockFetch(reply({ startProposal: 'a' }));
     const start = vi.fn();
-    render(<ChatDrawer config={config} demos={demos} starting={{ other: {} }} {...props} onStart={start} onClose={() => {}} />);
+    render(<ChatPanel open config={config} demos={demos} starting={{ other: {} }} {...props} onStart={start} onClose={() => {}} />);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Start ID-JAG' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ask the Shelf' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await screen.findByText(/Nothing has been started yet/);
     expect(screen.getByRole('button', { name: 'Start ID-JAG kit' })).toBeDisabled();
     expect(screen.getByText(new RegExp(text))).toBeInTheDocument();
@@ -91,12 +105,12 @@ describe('Shelf assistant', () => {
   it('drops a stale start proposal after the next assistant answer', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(reply({ startProposal: 'a' })).mockResolvedValueOnce(reply());
     vi.stubGlobal('fetch', fetch);
-    render(<ChatDrawer config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
+    render(<ChatPanel open config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Start ID-JAG' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ask the Shelf' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await screen.findByText(/Nothing has been started yet/);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'How do I present it?' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ask the Shelf' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(/Nothing has been started yet/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start ID-JAG kit' })).toBeNull();
@@ -104,17 +118,17 @@ describe('Shelf assistant', () => {
   it('closes with Escape, restores focus through the parent and locks close only while awaiting a model', async () => {
     const close = vi.fn();
     mockFetch();
-    render(<ChatDrawer config={{ configured: false }} demos={demos} onStart={vi.fn()} onClose={close} />);
+    render(<ChatPanel open config={{ configured: false }} demos={demos} onStart={vi.fn()} onClose={close} />);
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(close).toHaveBeenCalled();
   });
   it('does not convert model HTML or an uncited javascript URL into a link', async () => {
     mockFetch(reply({ answer: '<img src=x onerror=bad()> [unknown](javascript:bad())', sources: [] }));
-    const { container } = render(<ChatDrawer config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
+    const { container } = render(<ChatPanel open config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Which demo shows MCP authorization?' }));
     await waitFor(() => expect(screen.getByText(/javascript:bad/)).toBeInTheDocument());
-    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('img:not(.chat__mark)')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
   });
 });

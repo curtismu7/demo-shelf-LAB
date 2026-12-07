@@ -3,7 +3,9 @@ import { Card, Drawer } from "./Card.jsx";
 import { LABELS, BUCKETS, BUCKET_OF_STATE } from "./status.js";
 import ShelfLink from "./components/ShelfLink.jsx";
 import HelpDrawer from "./components/HelpDrawer.jsx";
-import ChatDrawer from "./components/ChatDrawer.jsx";
+import ChatPanel from "./components/ChatPanel.jsx";
+import Icon from "./components/Icon.jsx";
+import { Menu, MenuDivider, MenuItem, MenuLabel } from "./components/Menu.jsx";
 
 const REFRESH_MS = 30000;
 // After Start returns, compose has only created the containers. The card keeps its spinner and the shelf looks again every
@@ -134,7 +136,6 @@ export default function App() {
   // (/api/notice). null until both answered. Closing it stores what it showed and leaves a one-line strip
   // (Show re-opens it for this visit only); it opens again by itself when that content changes.
   const [updates, setUpdates] = useState(null);
-  const [updatesExpanded, setUpdatesExpanded] = useState(false);
   const [updatesDismissed, setUpdatesDismissed] = useState(() => {
     try { return window.localStorage.getItem("shelf-updates-dismissed"); } catch { return null; }
   });
@@ -152,24 +153,13 @@ export default function App() {
   const [releaseVersion, setReleaseVersion] = useState(null);
   const [announce, setAnnounce] = useState("");
   const [where, setWhere] = useState("all");
-  // The status chips in the summary row: "all" or a bucket id from status.js. Clicking the active one clears it.
+  // The status chips in the summary row: "all" or a bucket id from status.js. All demos goes back to the whole list.
   const [status, setStatus] = useState("all");
   const [text, setText] = useState(() => fromAddress().q);
   const [picked, setPicked] = useState(() => fromAddress().tags);
   // "What's new": only demos the server marks isNew (added within its rolling newWindowHours).
   const [newOnly, setNewOnly] = useState(false);
   const [present, setPresent] = useState(false);
-  const [tagsOpen, setTagsOpen] = useState(false);
-  // The tag panel's Close button: once closed it stays closed across reloads until Filter by tag opens it again.
-  // Picked tags keep filtering while it is closed; the collapsed line says how many are on.
-  const [tagsClosed, setTagsClosed] = useState(() => {
-    try { return window.localStorage.getItem("shelf-tags-closed") === "1"; } catch { return false; }
-  });
-  const setTagsPanel = (closed) => {
-    setTagsClosed(closed);
-    setTagsOpen(!closed);
-    try { window.localStorage[closed ? "setItem" : "removeItem"]("shelf-tags-closed", "1"); } catch { /* the choice is a convenience */ }
-  };
   const [theme, setTheme] = useState(() => {
     try { return window.localStorage.getItem("shelf-theme") || "auto"; } catch { return "auto"; }
   });
@@ -275,41 +265,32 @@ export default function App() {
   }, []);
   const updatesKey = updates ? JSON.stringify({ apps: updates.apps.map((a) => a.id).sort(), notice: updates.notice }) : null;
   const hasUpdates = Boolean(updates && (updates.apps.length || updates.notice));
-  const showUpdates = hasUpdates && (updatesKey !== updatesDismissed || updatesExpanded);
   const dismissUpdates = () => {
-    setUpdatesExpanded(false);
     setUpdatesDismissed(updatesKey);
     try { window.localStorage.setItem("shelf-updates-dismissed", updatesKey); } catch { /* private mode */ }
   };
 
-  // Release notes: open automatically when a NEW version appears (one the user
-  // has not dismissed); stay closed once dismissed until the version changes.
+  // Release notes: the slim update line offers them while this version's notes were not dismissed; What's new opens them in a
+  // drawer. They never auto-expand above the list (the list is the page).
   useEffect(() => {
     fetch("/api/releases").then((r) => r.json()).then((b) => {
       if (!b || !b.notes || !b.version) return;
       setReleases(b);
       setReleaseVersion(b.version);
-      let seen = null;
-      try { seen = window.localStorage.getItem("shelf-releases-seen"); } catch { /* private mode */ }
-      setNotesOpen(seen !== b.version && notesHidden !== b.version);
     }).catch(() => { /* no release notes is fine */ });
   }, []);
-
-  const dismissNotes = () => {
-    setNotesOpen(false);
-    // Remember "this user closed it for this version" so a reload or restart
-    // does not pop the panel open again; a new release clears it by version.
+  const notesFresh = Boolean(releases?.notes && releaseVersion && notesHidden !== releaseVersion);
+  const updatesFresh = hasUpdates && updatesKey !== updatesDismissed;
+  // Close on the line: this set of updates and this version's notes stay quiet until either changes.
+  const dismissLine = () => {
+    if (hasUpdates) dismissUpdates();
     if (releaseVersion) {
       setNotesHidden(releaseVersion);
       try { window.localStorage.setItem("shelf-notes-hidden", releaseVersion); } catch { /* private mode */ }
     }
   };
-
-  const showNotes = () => {
-    setNotesHidden(null);
-    try { window.localStorage.removeItem("shelf-notes-hidden"); } catch { /* private mode */ }
-    setNotesOpen(true);
-  };
+  function openNotes() { opener.current = focusOrigin(); setOpen(null); setHelpOpen(false); setNotesOpen(true); }
+  function closeNotes() { setNotesOpen(false); opener.current?.focus?.(); }
 
   useEffect(() => {
     if (present) document.documentElement.dataset.present = "1";
@@ -460,8 +441,9 @@ export default function App() {
   const starterSets = data?.starterSets || [];
   const [pickedSet, setPickedSet] = useState("");
   const [setRunning, setSetRunning] = useState(false);
-  async function startSet() {
-    const set = starterSets.find((s) => s.id === pickedSet);
+  async function startSet(id) {
+    setPickedSet(id);
+    const set = starterSets.find((s) => s.id === id);
     if (!data || !set || setRunning) return;
     const targets = set.demos.map((id) => data.demos.find((d) => d.id === id)).filter(Boolean);
     const todo = targets.filter((d) => !d.isShelf && d.canStart && d.status?.state !== "up");
@@ -520,21 +502,25 @@ export default function App() {
     setRestoreRunning(false);
   }
 
+  // Where focus goes back when a drawer closes. A menu item closes its menu as it is chosen, so return to the menu's button.
+  const focusOrigin = () => { const el = document.activeElement; return el?.closest?.("details.menu")?.querySelector("summary") || el; };
   function showDetails(item) {
-    opener.current = document.activeElement;
+    opener.current = focusOrigin();
     setHelpOpen(false);
-    setChatOpen(false);
+    setNotesOpen(false);
     setOpen({ planned: item.planned, id: item.id });
   }
   function closeDetails() {
     setOpen(null);
     opener.current?.focus?.();
   }
-  function openHelp() { setOpen(null); setChatOpen(false); setHelpOpen(true); }
+  function openHelp() { setOpen(null); setNotesOpen(false); setHelpOpen(true); }
   function closeHelp() { setHelpOpen(false); helpBtn.current?.focus?.(); }
-  function openChat() { setOpen(null); setHelpOpen(false); setChatOpen(true); loadChatConfig(); }
+  function openChat() { setChatOpen(true); loadChatConfig(); }
   function closeChat() { setChatOpen(false); chatBtn.current?.focus?.(); }
   async function startFromChat(id) { await act(id, "start"); }
+  // Show in list (from a chat reply card): every filter off, the search set to that demo's name.
+  function showInList(demo) { setStatus("all"); setWhere("all"); setNewOnly(false); setPicked(new Set()); setText(demo.name || demo.id); }
 
   const items = useMemo(() => (data ? toItems(data) : []), [data]);
   const openItem = open && items.find((i) => i.planned === open.planned && i.id === open.id);
@@ -629,286 +615,295 @@ export default function App() {
     return [{ key: "mine", title: "On your shelf", rows: mine }, ...planned].filter((sec) => sec.rows.length);
   }, [shown, data, text, picked]);
 
+  const limit = data?.runningLimit;
+  const limitFull = limit && limit.running != null && limit.running >= limit.max;
+  const groupBusy = busy || stopAllRunning || deployAllRunning || restoreRunning || setRunning;
+  const otherTagGroups = tagGroups.filter((g) => g.id !== "product");
+  const otherPicked = otherTagGroups.reduce((n, g) => n + g.tags.filter((t) => picked.has(t.id)).length, 0);
+  const SHOW = [
+    ["all", "All demos", items.length, ""],
+    ["running", "Ready to open", counts.running || 0, "ok"],
+    ["offline", "Stopped", counts.offline || 0, ""],
+    ["new", "Not installed", counts.new || 0, "bad"],
+  ];
+  const resetFilters = () => { setText(""); setPicked(new Set()); setWhere("all"); setStatus("all"); setNewOnly(false); };
+  const lineText = updatesFresh && updates.apps.length
+    ? `${updates.apps.length} new ${updates.apps.length === 1 ? "lab" : "labs"} in the last ${data?.newWindowHours ?? 48} hours.`
+    : updatesFresh && updates.notice ? "There is news about the demos." : notesFresh ? `Shelf v${releaseVersion} is out.` : "";
+
   return (
-    <>
-      <header className="top">
-        <div className="top__name">
-          <h1>Demo<span className="top__dot">.</span> Shelf</h1>
-          <p className="top__sub">Every Ping demo you can run on your laptop. Green is up. Grey is waiting for you to start it.{releaseVersion && <span className="top__version"> · v{releaseVersion}</span>}</p>
+    <div className="page">
+      <header className="head">
+        <div className="head__brand">
+          <span className="head__mark"><Icon name="layers" size={24} /></span>
+          <div>
+            <h1>Demo Shelf</h1>
+            <p className="head__sub">Every Ping demo you can run on this Mac{releaseVersion && <> · <button type="button" className="btn--link" onClick={openNotes} aria-label={`Release notes, v${releaseVersion}`}>v{releaseVersion}</button></>}</p>
+          </div>
         </div>
-        <div className="top__tools">
-            <ShelfLink />
-          <div className="seg" role="group" aria-label="Gateway target" data-testid="gateway">
-            {gw?.available && gw.profiles?.length > 0 && gw.profiles.map((p) => (
-              <button key={p.name} type="button" data-testid={`gateway-${p.name}`}
-                aria-pressed={gw.current === p.name || undefined}
-                title={`Point the demo app, agents and Claude at ${p.bffUrl}. After switching: docker compose up -d demo-api-server, then /mcp re-auth and a fresh sign-in.`}
-                disabled={busy || gwBusy || gw.current === p.name}
-                aria-busy={gwBusy && gw.current !== p.name ? undefined : undefined}
-                onClick={() => switchGw(p.name)}>
-                {gwBusy ? <span className="spin" aria-hidden="true" /> : null}{p.name}
-              </button>
-            ))}
+        <div className="seg" role="group" aria-label="Mode" data-testid="mode">
+          <button type="button" aria-pressed={(modeInfo?.source || "mock") === "mock"} onClick={() => selectMode("mock")} data-testid="mode-mock">Mock</button>
+          <button type="button" aria-pressed={modeInfo?.source === "real"} disabled={modeInfo?.realAvailable !== true} title={modeInfo?.realAvailable !== true ? modeInfo?.realReason : undefined} onClick={() => selectMode("real")} data-testid="mode-real">Real</button>
+        </div>
+        <span className="spacer" />
+        {limit && !present && (
+          <div className="meter" data-state={limitFull ? "full" : "room"} role="status" data-testid="running-limit"
+            title="How many demos Docker has up against the start agent's limit. At the limit, Start stops the oldest; over it, Start is refused until you stop some.">
+            <strong>{limit.running != null ? `${limit.running} of ${limit.max} running` : `Limit ${limit.max} running`}</strong>
+            <span className="meter__bar"><i style={{ width: `${limit.running != null ? Math.min(100, Math.round((limit.running / limit.max) * 100)) : 0}%` }} /></span>
           </div>
-          <div className="seg" role="group" aria-label="Mode" data-testid="mode">
-            <button type="button" aria-pressed={(modeInfo?.source || "mock") === "mock"} onClick={() => selectMode("mock")} data-testid="mode-mock">Mock</button>
-            <button type="button" aria-pressed={modeInfo?.source === "real"} disabled={modeInfo?.realAvailable !== true} title={modeInfo?.realAvailable !== true ? modeInfo?.realReason : undefined} onClick={() => selectMode("real")} data-testid="mode-real">Real</button>
-          </div>
-          <label className="inline">Theme
-            <select value={theme} onChange={(e) => setTheme(e.target.value)} data-testid="theme">
-              {THEMES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-            </select>
-          </label>
-          <button type="button" aria-pressed={present} onClick={() => setPresent((p) => !p)}>Present</button>
+        )}
+        <div className="head__tools">
+          <ShelfLink />
+          <button type="button" className="btn" ref={chatBtn} onClick={openChat} aria-haspopup="dialog" aria-expanded={chatOpen} data-testid="open-chat"><Icon name="search" />Find a demo</button>
           {!present && (
-            <button type="button" aria-expanded={psetupOpen || undefined} data-testid="privilege-setup-toggle"
-              title="Privilege/PingID setup checks: gateways, desktop agent, console access — with the fix for each failure"
-              onClick={() => { setPsetupOpen((o) => !o); if (!psetup) loadPsetup(); }}>
-              {psetupBusy ? <span className="spin" aria-hidden="true" /> : null}Privilege setup
-            </button>
+            <Menu label="Group actions" icon="squares" testId="group-actions">
+              <MenuLabel>Start</MenuLabel>
+              <MenuItem icon="refresh" title="Bring back what was running" hint="Starts the demos that were running before the last restart (up to 10, most recent set)." onClick={restoreLast} disabled={groupBusy} busy={restoreRunning} />
+              <MenuLabel>Stop</MenuLabel>
+              <MenuItem icon="stop" title="Stop demos, keep shared services" hint="Stops every running demo. The shelf and the shared Ping product containers stay up." onClick={() => stopAll(false)} disabled={busy || stopAllRunning || deployAllRunning} busy={stopAllRunning} />
+              <MenuItem icon="stop" danger title="Stop demos and shared services" hint="Stops every running demo and the shared Ping product containers. Only the shelf stays up." onClick={() => stopAll(true)} disabled={busy || stopAllRunning || deployAllRunning} />
+              <MenuDivider />
+              <MenuLabel>Keep up to date</MenuLabel>
+              <MenuItem icon="download" title="Deploy every stopped demo" hint="One at a time: gets each stopped or missing demo from GitHub, then starts it. Takes a while." onClick={deployAll} disabled={busy || deployAllRunning || stopAllRunning} busy={deployAllRunning} />
+              <MenuItem icon="refresh" title="Refresh status" hint="Checks every demo's health again now." onClick={refreshNow} busy={refreshing} />
+            </Menu>
           )}
-          {starterSets.length > 0 && (
-            <span className="inline" role="group" aria-label="Start a set">
-              <select value={pickedSet} onChange={(e) => setPickedSet(e.target.value)} data-testid="starter-set" aria-label="Starter set">
-                <option value="">Start a set…</option>
-                {starterSets.map((s) => <option key={s.id} value={s.id}>{s.label} ({s.demos.length})</option>)}
+          <Menu label="Settings" icon="settings" testId="settings" className="menu--wide">
+            {gw?.available && gw.profiles?.length > 0 && !present && (
+              <fieldset className="menu__group" data-testid="gateway">
+                <legend>Privilege gateway</legend>
+                <p className="menu__note">Where the demo API, its agents and Claude Code send MCP calls on this Mac.</p>
+                {gw.profiles.map((p) => (
+                  <label key={p.name} className="menu__radio">
+                    <input type="radio" name="gateway" checked={gw.current === p.name} disabled={busy || gwBusy} onChange={() => switchGw(p.name)} data-testid={`gateway-${p.name}`} />
+                    <span><strong>{p.name}</strong><small className="mono">{p.bffUrl}</small></span>
+                  </label>
+                ))}
+                <p className="menu__note">After switching: <code className="mono">docker compose up -d demo-api-server</code> in AI-DEMO2, then <code className="mono">/mcp</code> and sign in again.</p>
+              </fieldset>
+            )}
+            <label className="menu__field">Appearance
+              <select value={theme} onChange={(e) => setTheme(e.target.value)} data-testid="theme">
+                {THEMES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
-              <button type="button" onClick={startSet} disabled={busy || setRunning || !pickedSet || stopAllRunning || deployAllRunning || restoreRunning} aria-busy={setRunning || undefined} title="Starts every demo in the picked set, one at a time">
-                {setRunning && <span className="spin" aria-hidden="true" />}Start
-              </button>
-            </span>
-          )}
-          <button type="button" onClick={restoreLast} disabled={busy || restoreRunning || stopAllRunning || deployAllRunning} aria-busy={restoreRunning || undefined} title="Starts the demos that were running before the last restart (up to 10, most recent set)">
-            {restoreRunning && <span className="spin" aria-hidden="true" />}Restore last set
-          </button>
-          <button type="button" onClick={() => stopAll(false)} disabled={busy || stopAllRunning || deployAllRunning} aria-busy={stopAllRunning || undefined} title="Stops every running demo; the shelf and the shared services stay up">
-            {stopAllRunning && <span className="spin" aria-hidden="true" />}Stop all, keep shared
-          </button>
-          <button type="button" onClick={() => stopAll(true)} disabled={busy || stopAllRunning || deployAllRunning} title="Stops every running demo and the shared Ping product containers; only the shelf stays up">
-            Stop all + shared services
-          </button>
-          <button type="button" onClick={deployAll} disabled={busy || deployAllRunning || stopAllRunning} aria-busy={deployAllRunning || undefined}>
-            {deployAllRunning && <span className="spin" aria-hidden="true" />}Deploy all
-          </button>
-          <button type="button" onClick={refreshNow}>Refresh</button>
-          <a className="top__link" href="#/verify" title="Mark demos Verified or In progress, with a note">Verification</a>
-          <button type="button" className="chat__open" ref={chatBtn} onClick={openChat} aria-haspopup="dialog" aria-expanded={chatOpen} data-testid="open-chat"><span className="chat__spark" aria-hidden="true">✦</span> Find a demo</button>
-          <button type="button" ref={helpBtn} onClick={openHelp} aria-haspopup="dialog" aria-expanded={helpOpen}>Help</button>
+            </label>
+            <label className="menu__check"><input type="checkbox" checked={present} onChange={() => setPresent((p) => !p)} /><span><strong>Presentation view</strong><small>Hides owner tools, Start and Stop, and makes the list easier to read.</small></span></label>
+            {!present && (
+              <>
+                <MenuDivider />
+                <MenuItem icon="check" title="Privilege setup checks" hint="Read-only checks of the gateways, the desktop agent and console access, with the fix for each failure." testId="privilege-setup-toggle"
+                  onClick={() => { setPsetupOpen(true); if (!psetup) loadPsetup(); }} busy={psetupBusy} />
+                <a className="menu__item" href="#/verify"><Icon name="book" /><span><strong>Verification</strong><small>Mark demos Verified or In progress, with a note.</small></span></a>
+              </>
+            )}
+          </Menu>
+          <button type="button" className="btn btn--quiet" ref={helpBtn} onClick={openHelp} aria-haspopup="dialog" aria-expanded={helpOpen}><Icon name="help" />Help</button>
         </div>
       </header>
-      <main className="room">
-        <div className="sr" role="status" aria-live="polite">{announce}</div>
-        {notesOpen && releases && (
-          <div className="note" data-state="info" role="region" aria-label="Release notes">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-              <strong>Release notes — every update to the shelf{releaseVersion ? `, currently v${releaseVersion}` : ""}</strong>
-              <button type="button" aria-label="Close release notes" onClick={dismissNotes}>Close</button>
+
+      <div className="frame">
+        <aside className="side" aria-label="Filters">
+          {data && (
+            <>
+              <h2 className="side__h">Show</h2>
+              <nav className="side__nav" aria-label="Summary by status" aria-busy={refreshing || undefined}>
+                {SHOW.map(([id, label, n, tone]) => (
+                  <button key={id} type="button" aria-pressed={status === id && !newOnly} disabled={id !== "all" && status !== id && !n}
+                    onClick={() => { setNewOnly(false); setStatus(id); }}>
+                    <span className="side__dot" data-tone={tone || undefined} aria-hidden="true" />{label}<span className="side__n">{n}</span>
+                  </button>
+                ))}
+                {(newTotal > 0 || newOnly) && (
+                  <button type="button" aria-pressed={newOnly} disabled={!newOnly && newCount === 0} title={`Apps added to the shelf in the last ${data.newWindowHours ?? 48} hours`}
+                    onClick={() => setNewOnly((v) => !v)} data-testid="whats-new">
+                    <span className="row__new" aria-hidden="true">New</span>Added in {data.newWindowHours ?? 48} h<span className="sr"> (the last {data.newWindowHours ?? 48} hours)</span><span className="side__n">{newCount}</span>
+                  </button>
+                )}
+              </nav>
+              <h2 className="side__h">Narrow down</h2>
+              <form className="side__form" role="search" onSubmit={(e) => e.preventDefault()}>
+                <label className="field">Search
+                  <span className="field__search"><Icon name="search" /><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name, id, description or tag" /></span>
+                </label>
+                <label className="field">Where it runs
+                  <select value={where} onChange={(e) => setWhere(e.target.value)} data-testid="where">
+                    {WHERES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </label>
+                {productGroup && (
+                  <label className="field">Ping product
+                    <select value={productPick} onChange={(e) => setProductPick(e.target.value)}>
+                      <option value="">All products</option>
+                      {productGroup.tags.map((t) => (
+                        <option key={t.id} value={t.id} disabled={!picked.has(t.id) && (tagCounts[t.id] ?? 0) === 0}>{t.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {otherTagGroups.length > 0 && (
+                  <div className="field">Tags
+                    <Menu label={otherPicked ? `${otherPicked} on` : "Any tag"} className="menu--field menu--wide" align="left" testId="tags" summaryLabel={`Filter by tag${otherPicked ? ` (${otherPicked} on)` : ""}`}>
+                      <section className="tagpick" aria-label="Filter by tag">
+                        {otherTagGroups.map((g) => (
+                          <fieldset key={g.id} className="tagpick__group" aria-label={g.label}>
+                            <legend>{g.label}</legend>
+                            {g.tags.map((t) => {
+                              const on = picked.has(t.id);
+                              const n = tagCounts[t.id] ?? 0;
+                              return (
+                                <label key={t.id} className="tagpick__tag" title={t.hint}>
+                                  <input type="checkbox" checked={on} disabled={!on && n === 0} onChange={() => toggleTag(t.id)} />{t.label}<span className="side__n">{n}</span>
+                                </label>
+                              );
+                            })}
+                          </fieldset>
+                        ))}
+                        {picked.size > 0 && <button type="button" className="btn btn--sm" onClick={() => setPicked(new Set())}>Clear tags</button>}
+                      </section>
+                    </Menu>
+                  </div>
+                )}
+              </form>
+              {starterSets.length > 0 && !present && (
+                <>
+                  <h2 className="side__h">Starter sets</h2>
+                  <ul className="sets" aria-label="Start a set">
+                    {starterSets.map((st) => (
+                      <li key={st.id} className="sets__item">
+                        <div><strong>{st.label}</strong><small>{st.demos.length} demos{st.description ? ` · ${st.description}` : ""}</small></div>
+                        <button type="button" className="btn btn--sm" onClick={() => startSet(st.id)} disabled={busy || setRunning || stopAllRunning || deployAllRunning || restoreRunning}
+                          aria-busy={(setRunning && pickedSet === st.id) || undefined} aria-label={`Start the ${st.label} set`} title="Starts every demo in the set, one at a time">
+                          {setRunning && pickedSet === st.id ? <span className="spin" aria-hidden="true" /> : <Icon name="play" size={15} />}Start
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </>
+          )}
+        </aside>
+
+        <main className="room">
+          <div className="sr" role="status" aria-live="polite">{announce}</div>
+          {(updatesFresh || notesFresh) && !present && (
+            <div className="line" role="region" aria-label="Shelf update">
+              <Icon name="download" />
+              <span><strong>Shelf update ready.</strong> {lineText}</span>
+              <span className="spacer" />
+              <button type="button" className="btn btn--sm" onClick={() => { copyText(updates?.updateCommand || releases?.updateCommand || UPDATE_COMMAND); setAnnounce("Update command copied"); }}><Icon name="copy" size={15} />Copy update command</button>
+              <button type="button" className="btn btn--sm" onClick={openNotes}>What's new</button>
+              <button type="button" className="btn btn--sm btn--quiet" aria-label="Dismiss the update line" onClick={dismissLine}><Icon name="close" size={15} /></button>
             </div>
-            <div style={{ margin: "8px 0 0" }} dangerouslySetInnerHTML={{ __html: mdToNodes(releases.notes.replace(/^##\s+.+\n/, "")) }} />
-            <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <code style={{ fontSize: "0.85em", wordBreak: "break-all" }}>{releases.updateCommand}</code>
-              <button type="button" onClick={() => { copyText(releases.updateCommand); setAnnounce("Update command copied"); }}>Copy</button>
-            </div>
-            <p style={{ marginTop: 6, marginBottom: 0 }}>Run it in a terminal to get these updates. Safe to re-run. This panel stays closed until the next release.</p>
-          </div>
-        )}
-        {!notesOpen && notesHidden !== releaseVersion && releases?.notes && (
-          <div className="note note--strip" data-state="info" role="region" aria-label="Release notes">
-            <strong>Release notes — every update to the shelf{releaseVersion ? `, currently v${releaseVersion}` : ""}.</strong>
-            <button type="button" aria-label="Show release notes" onClick={showNotes}>Show release notes</button>
-          </div>
-        )}
-        {hasUpdates && !showUpdates && (
-          <div className="note note--strip" data-state="warn" role="status">
-            <strong>Updates available.</strong>
-            <button type="button" aria-label="Show update banner" onClick={() => setUpdatesExpanded(true)}>Show</button>
-          </div>
-        )}
-        {showUpdates && (
-          <div className="note" data-state="warn" role="status">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-              <strong>Updates available.</strong>
-              <button type="button" aria-label="Dismiss update banner" onClick={() => { dismissUpdates(); dismissNotes(); }}>Close</button>
-            </div>
-            {updates.apps.length > 0 && (
-              <>
-                <p className="note__lead">New labs in the last 48 hours:</p>
-                <ul className="note__list" aria-label="New labs in the last 48 hours">
-                  {updates.apps.map((a) => (
-                    <li key={a.id}>
-                      <b>{a.name}</b> <span className="note__meta">added {hoursAgo(a.addedAt)}</span>
-                      {" · "}{a.onThisMachine ? "on your shelf" : "run the update command to get it"}
+          )}
+          {error && <div className="note" data-state="error" role="alert">Cannot reach the shelf server ({error}). {data ? "Showing the last known state." : "Is it running?"}</div>}
+          {psetupOpen && (
+            <section className="psetup" aria-label="Privilege setup checks" data-testid="privilege-setup">
+              <div className="psetup__head">
+                <b>Privilege / PingID setup</b>
+                <span>
+                  <button type="button" className="btn btn--sm" onClick={loadPsetup} disabled={psetupBusy}>{psetupBusy ? "Checking…" : "Re-check"}</button>{" "}
+                  <button type="button" className="btn btn--sm btn--quiet" onClick={() => setPsetupOpen(false)}>Close</button>
+                </span>
+              </div>
+              {!psetup && <p className="note" role="status">Loading checks…</p>}
+              {psetup && !psetup.ok && <p className="note" data-state="error" role="alert">Checks unavailable: {psetup.error || "the host agent is not running"}</p>}
+              {psetup?.ok && (
+                <ul className="psetup__checks">
+                  {psetup.checks.map((c) => (
+                    <li key={c.name} data-state={c.status}>
+                      <span className="pill psetup__chip" data-tone={c.status === "ok" ? "ok" : c.status === "down" ? "bad" : "warn"}>{c.status === "ok" ? "OK" : c.status === "down" ? "DOWN" : "CHECK"}</span>
+                      <span className="psetup__name">{c.name}</span>
+                      <span className="psetup__detail mono">{c.detail}</span>
+                      {c.status !== "ok" && psetup.runbook[c.id]?.fix && (
+                        <div className="psetup__fix">
+                          <b>{psetup.runbook[c.id].title}</b>
+                          <ol>{psetup.runbook[c.id].fix.map((f, i) => <li key={i}>{f}</li>)}</ol>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
-              </>
-            )}
-            {updates.notice && <div dangerouslySetInnerHTML={{ __html: mdToNodes(updates.notice) }} style={{ marginTop: 4 }} />}
-            {releases?.notes && (
-              <p style={{ marginTop: 8, marginBottom: 0 }}>
-                {notesOpen
-                  ? <span className="note__meta">Full release notes are open above.</span>
-                  : <button type="button" aria-label="Show all release notes" onClick={showNotes}>See all release notes</button>}
-              </p>
-            )}
-            {/* One update command on screen at a time: the What's-new panel owns it
-                while open; the banner shows its own copy only when the panel is closed. */}
-            {!notesOpen && (
-              <>
-                <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <code style={{ fontSize: "0.85em", wordBreak: "break-all" }}>{updates.updateCommand}</code>
-                  <button type="button" onClick={() => { copyText(updates.updateCommand); setAnnounce("Update command copied"); }}>Copy</button>
+              )}
+              <p className="psetup__foot">Checks are read-only. Full runbook: <code className="mono">~/Development/PRIVILEGE-CONSOLE-ACCESS-RUNBOOK.md</code></p>
+            </section>
+          )}
+          {note && !present && <div className="note" role="status">{note}</div>}
+          {data?.agent === "token-rejected" && !present && (
+            <div className="note" role="status" data-state="warn">The start agent is running but refused the shelf's token, so Start and Stop cannot work. In the demo-shelf-LAB folder run <code className="mono">npm run docker</code> again to give the shelf the current token.</div>
+          )}
+          {data?.agent === "down" && !present && (
+            <div className="note" role="status" data-state="warn">The start agent is not running, so Start and Stop cannot work. In the demo-shelf-LAB folder run <code className="mono">npm run agent</code> and leave it running.</div>
+          )}
+          {!data && !error && <p className="list-head__count" role="status"><span className="spin" aria-hidden="true" />Loading demos…</p>}
+          {data && (
+            <>
+              <div className="list-head">
+                <div>
+                  <h2>{newOnly ? `Added in the last ${data.newWindowHours ?? 48} h` : SHOW.find(([id]) => id === status)?.[1] || "All demos"}</h2>
+                  <p className="list-head__count" role="status">{shown.length} of {items.length} shown{refreshing && <> · <span className="spin" aria-hidden="true" />Refreshing…</>}</p>
                 </div>
-                <p style={{ marginTop: 6, marginBottom: 0 }}>Run it in a terminal — it updates the demos and keeps everything else. Safe to re-run.</p>
-              </>
-            )}
-          </div>
-        )}
-        {error && <div className="note" data-state="error" role="alert">Cannot reach the shelf server ({error}). {data ? "Showing the last known state." : "Is it running?"}</div>}
-        {psetupOpen && (
-          <section className="psetup" aria-label="Privilege setup checks" data-testid="privilege-setup">
-            <div className="psetup__head">
-              <b>Privilege / PingID setup</b>
-              <button type="button" onClick={loadPsetup} disabled={psetupBusy}>{psetupBusy ? "Checking…" : "Re-check"}</button>
-            </div>
-            {!psetup && <p className="note" role="status">Loading checks…</p>}
-            {psetup && !psetup.ok && <p className="note" data-state="error" role="alert">Checks unavailable: {psetup.error || "the host agent is not running"}</p>}
-            {psetup?.ok && (
-              <ul className="psetup__checks">
-                {psetup.checks.map((c) => (
-                  <li key={c.name} data-state={c.status}>
-                    <span className={`chip psetup__chip`} data-state={c.status}>{c.status === "ok" ? "OK" : c.status === "down" ? "DOWN" : "CHECK"}</span>
-                    <span className="psetup__name">{c.name}</span>
-                    <span className="psetup__detail mono">{c.detail}</span>
-                    {c.status !== "ok" && psetup.runbook[c.id]?.fix && (
-                      <div className="psetup__fix">
-                        <b>{psetup.runbook[c.id].title}</b>
-                        <ol>{psetup.runbook[c.id].fix.map((f, i) => <li key={i}>{f}</li>)}</ol>
-                      </div>
-                    )}
-                  </li>
+                {(text.trim() || picked.size > 0 || where !== "all" || status !== "all" || newOnly) && <button type="button" className="btn--link" onClick={resetFilters}>Reset filters</button>}
+              </div>
+              {sections.length === 0 && (
+                <p className="empty">
+                  {newOnly && newCount === 0
+                    ? `Nothing was added in the last ${data.newWindowHours ?? 48} hours. Press Added in ${data.newWindowHours ?? 48} h again to see every demo.`
+                    : where === "mock" && !items.some((i) => i.where === "mock")
+                    ? "No mock copies yet."
+                    : picked.size ? "Nothing matches these tags and filters. Planned ideas carry no Simulated or Real tag, so picking one of those hides them." : "No demos match these filters."}
+                  {" "}<button type="button" className="btn--link" onClick={resetFilters}>Reset filters</button>
+                </p>
+              )}
+              {sections.map((sec) => (
+                <section key={sec.key} className="shelf" aria-labelledby={`g-${sec.key}`}>
+                  <h2 id={`g-${sec.key}`} className="shelf__title">{sec.title}</h2>
+                  <div className="shelf__rows">
+                    {sec.rows.map((i) => (
+                      <Card key={`${i.planned ? "p" : "r"}-${i.id}`} item={i} present={present} startEnabled={data.startEnabled} busy={busy || data.agent === "down" || data.agent === "token-rejected"}
+                        starting={starting[i.id] ? (starting[i.id].stalled ? "stalled" : "starting") : null} error={i.planned ? null : cardErrors[i.id]}
+                        activeAction={activeAction === `${i.id}/start` ? "start" : activeAction === `${i.id}/stop` ? "stop" : activeAction === `${i.id}/deploy` ? "deploy" : null}
+                        onAction={act} onCopy={copy} onDetails={showDetails} />
+                    ))}
+                  </div>
+                </section>
+              ))}
+              {!present && <p className="howto">Start any demo from its folder and it adds itself to this shelf the first time. Restart the shelf to see it.</p>}
+            </>
+          )}
+        </main>
+      </div>
+      {helpOpen && <HelpDrawer onClose={closeHelp} />}
+      {notesOpen && (
+        <aside className="drawer" role="dialog" aria-label="What's new" onKeyDown={(e) => e.key === "Escape" && closeNotes()}>
+          <div className="drawer__head"><h2>What's new{releaseVersion ? ` · v${releaseVersion}` : ""}</h2><button type="button" className="btn" autoFocus onClick={closeNotes}>Close</button></div>
+          {updates?.apps.length > 0 && (
+            <>
+              <h3 className="help__step">New labs in the last {data?.newWindowHours ?? 48} hours</h3>
+              <ul className="note__list" aria-label="New labs in the last 48 hours">
+                {updates.apps.map((a) => (
+                  <li key={a.id}><b>{a.name}</b> <span className="note__meta">added {hoursAgo(a.addedAt)}</span>{" · "}{a.onThisMachine ? "on your shelf" : "run the update command to get it"}</li>
                 ))}
               </ul>
-            )}
-            <p className="psetup__foot">Checks are read-only. Full runbook: <code className="mono">~/Development/PRIVILEGE-CONSOLE-ACCESS-RUNBOOK.md</code></p>
-          </section>
-        )}
-        {note && !present && <div className="note" role="status">{note}</div>}
-        {data?.agent === "token-rejected" && !present && (
-          <div className="note" role="status" data-state="warn">The start agent is running but refused the shelf's token, so Start and Stop cannot work. In the demo-shelf-LAB folder run <code className="mono">npm run docker</code> again to give the shelf the current token.</div>
-        )}
-        {data?.agent === "down" && !present && (
-          <div className="note" role="status" data-state="warn">The start agent is not running, so Start and Stop cannot work. In the demo-shelf-LAB folder run <code className="mono">npm run agent</code> and leave it running.</div>
-        )}
-        {data && !present && (
-          <p className="howto">Start any demo from its folder and it adds itself to this shelf the first time. Restart the shelf to see the new card.</p>
-        )}
-        {!data && !error && (
-          <section className="lights" aria-label="Summary by status" aria-busy="true">
-            <span className="chip chip--loading" role="status"><span className="spin" aria-hidden="true" />Loading demos…</span>
-          </section>
-        )}
-        {data && (
-          <>
-            <section className="lights" aria-label="Summary by status" aria-busy={refreshing || undefined}>
-              <button type="button" className="chip" data-state="all" aria-pressed={status === "all"} onClick={() => setStatus("all")}>
-                <b>{items.length}</b> All
-              </button>
-              {BUCKETS.map((b) => (
-                <button key={b.id} type="button" className="chip" data-state={b.id} aria-pressed={status === b.id}
-                  disabled={status !== b.id && !counts[b.id]} onClick={() => setStatus(status === b.id ? "all" : b.id)}>
-                  <b>{counts[b.id] || 0}</b> {b.label}
-                </button>
-              ))}
-              {data.runningLimit && !present && (
-                <span className="chip chip--limit" data-state={data.runningLimit.running != null && data.runningLimit.running >= data.runningLimit.max ? "full" : "room"} role="status" data-testid="running-limit"
-                  title="How many demos Docker has up against the start agent's limit. At the limit, Start stops the oldest; over it, Start is refused until you stop some.">
-                  {data.runningLimit.running != null ? <><b>{data.runningLimit.running}</b> running · limit {data.runningLimit.max}</> : <>Limit {data.runningLimit.max} running</>}
-                </span>
-              )}
-              {refreshing && <span className="chip chip--loading" role="status"><span className="spin" aria-hidden="true" />Refreshing…</span>}
-            </section>
-            <form className="filters" role="search" onSubmit={(e) => e.preventDefault()}>
-              <label>Search<input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name, id, description or tag" /></label>
-              <div role="group" aria-label="Where it runs" className="filters__where">
-                {WHERES.map(([v, label]) => (
-                  <button key={v} type="button" className="chip" aria-pressed={where === v} onClick={() => setWhere(v)}>{label}</button>
-                ))}
-              </div>
-              {(newTotal > 0 || newOnly) && (
-                <div role="group" aria-label="What's new" className="filters__where">
-                  <button type="button" className="chip tag-chip chip--new" aria-pressed={newOnly} disabled={!newOnly && newCount === 0} title={`Apps added to the shelf in the last ${data.newWindowHours ?? 48} hours`} onClick={() => setNewOnly((v) => !v)} data-testid="whats-new">
-                    What's new · <small>{newCount}</small>
-                  </button>
-                </div>
-              )}
-              {productGroup && (
-                <label>Ping products
-                  <select value={productPick} onChange={(e) => setProductPick(e.target.value)}>
-                    <option value="">All products</option>
-                    {productGroup.tags.map((t) => (
-                      <option key={t.id} value={t.id} disabled={!picked.has(t.id) && (tagCounts[t.id] ?? 0) === 0}>{t.label}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </form>
-            {tagGroups.length > 0 && (tagsClosed || (!tagsOpen && !picked.size)) && (
-              <p className="tag-toggle"><button type="button" aria-expanded="false" onClick={() => setTagsPanel(false)}>Filter by tag{picked.size > 0 ? ` (${picked.size} on)` : ""}</button> <span className="tag-filters__count" role="status">{shown.length} of {items.length} shown</span></p>
-            )}
-            {tagGroups.length > 0 && !tagsClosed && (tagsOpen || picked.size > 0) && (
-              <section className="tag-filters" aria-label="Filter by tag">
-                {tagGroups.map((g) => (
-                  <div key={g.id} role="group" aria-label={g.label} className="tag-filters__row">
-                    <span className="tag-filters__group">{g.label}</span>
-                    {g.tags.map((t) => {
-                      const on = picked.has(t.id);
-                      const n = tagCounts[t.id] ?? 0;
-                      return (
-                        <button key={t.id} type="button" className="chip tag-chip" aria-pressed={on} disabled={!on && n === 0} title={t.hint} onClick={() => toggleTag(t.id)}>
-                          {t.label} <small>{n}</small>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))}
-                <div className="tag-filters__bar">
-                  <span className="tag-filters__count" role="status">{shown.length} of {items.length} shown</span>
-                  <span className="tag-filters__actions">
-                    {picked.size > 0 && <button type="button" onClick={() => setPicked(new Set())}>Clear tags</button>}
-                    <button type="button" aria-expanded="true" onClick={() => setTagsPanel(true)}>Close</button>
-                  </span>
-                </div>
-              </section>
-            )}
-            {sections.length === 0 && (
-              <p className="empty">
-                {newOnly && newCount === 0
-                  ? `Nothing was added in the last ${data.newWindowHours ?? 48} hours. Press What's new again to see every demo.`
-                  : where === "mock" && !items.some((i) => i.where === "mock")
-                  ? "No mock copies yet."
-                  : picked.size ? "Nothing matches these tags and filters. Planned ideas carry no Simulated or Real tag, so picking one of those hides them." : "Nothing matches these filters."}
-              </p>
-            )}
-            {sections.map((sec) => (
-              <section key={sec.key} className="shelf" aria-labelledby={`g-${sec.key}`}>
-                <h2 id={`g-${sec.key}`} className="shelf__title">{sec.title}</h2>
-                <div className="shelf__row">
-                  {sec.rows.map((i) => (
-                    <Card key={`${i.planned ? "p" : "r"}-${i.id}`} item={i} present={present} startEnabled={data.startEnabled} busy={busy || data.agent === "down" || data.agent === "token-rejected"}
-                      starting={starting[i.id] ? (starting[i.id].stalled ? "stalled" : "starting") : null} error={i.planned ? null : cardErrors[i.id]}
-                      activeAction={activeAction === `${i.id}/start` ? "start" : activeAction === `${i.id}/stop` ? "stop" : activeAction === `${i.id}/deploy` ? "deploy" : null}
-                      onAction={act} onCopy={copy} onDetails={showDetails} tagInfo={tagInfo} picked={picked} onTag={toggleTag} />
-                  ))}
-                </div>
-              </section>
-            ))}
-          </>
-        )}
-      </main>
-      {helpOpen && <HelpDrawer onClose={closeHelp} />}
-      {chatOpen && chatConfig && <ChatDrawer config={chatConfig} demos={data?.demos || []} startEnabled={data?.startEnabled} launcherBusy={busy || data?.agent === "down" || data?.agent === "token-rejected"} starting={starting} cardErrors={cardErrors} onStart={startFromChat} onClose={closeChat} />}
+            </>
+          )}
+          {updates?.notice && <div className="drawer__md" dangerouslySetInnerHTML={{ __html: mdToNodes(updates.notice) }} />}
+          <h3 className="help__step">Get the updates</h3>
+          <div className="drawer__cmd"><code className="mono">{updates?.updateCommand || releases?.updateCommand || UPDATE_COMMAND}</code>
+            <button type="button" className="btn btn--sm" onClick={() => { copyText(updates?.updateCommand || releases?.updateCommand || UPDATE_COMMAND); setAnnounce("Update command copied"); }}>Copy</button></div>
+          <p className="note__meta">Run it in a terminal. It updates the demos and keeps everything else. Safe to re-run.</p>
+          {releases?.notes && (
+            <>
+              <h3 className="help__step">Release notes</h3>
+              <div className="drawer__md" dangerouslySetInnerHTML={{ __html: mdToNodes(releases.notes.replace(/^##\s+.+\n/, "")) }} />
+            </>
+          )}
+        </aside>
+      )}
       {openItem && <Drawer item={openItem} present={present} onClose={closeDetails} closeRef={closeRef} tagGroups={tagGroups} />}
-    </>
+      <ChatPanel open={chatOpen} onOpen={openChat} onClose={closeChat} config={chatConfig} demos={data?.demos || []} startEnabled={data?.startEnabled}
+        launcherBusy={busy || data?.agent === "down" || data?.agent === "token-rejected"} starting={starting} cardErrors={cardErrors} onStart={startFromChat} onShow={showInList} />
+    </div>
   );
 }
