@@ -143,6 +143,19 @@ describe('bounded retrieval', () => {
     // A name the model wrote anyway is plain text, not a [citation].
     expect(result.body.answer).toBe('Nothing here matched. Try Alpha or ask about a protocol.');
   });
+  it('nested brackets leave no [Name] behind, so the next turn cannot pick it up; with candidates brackets stay', async () => {
+    const demos = [plain('a', 'Alpha', 'oauth'), plain('b', 'Bravo', 'mfa')];
+    const nested = fetchReply({ answer: 'Try [[Alpha]] or x[[Bravo]].', demoIds: [] });
+    const chat = createChat({ demos, env, fetchFn: nested });
+    const first = await chat.ask({ message: 'hello' });
+    expect(first.body.answer).toBe('Try Alpha or xBravo.');
+    await chat.ask({ message: 'ok, start it', history: [{ role: 'user', content: 'hello' }, { role: 'assistant', content: first.body.answer }] });
+    const context = JSON.parse(nested.mock.calls[1][1].body).messages[1].content;
+    expect(JSON.parse(context.slice(context.indexOf('\n') + 1))).toEqual([]);
+    // A question that does match keeps the model's [Name] citations untouched.
+    const matched = await createChat({ demos, env, fetchFn: fetchReply({ answer: '[Alpha] suits this demo.', demoIds: ['a'] }) }).ask({ message: 'oauth' });
+    expect([matched.body.answer, matched.body.demoIds]).toEqual(['[Alpha] suits this demo.', ['a']]);
+  });
   it('words found in every demo of a small shelf still send those demos, not "nothing matched"', () => {
     const ids = (demos, q) => retrieveDemos(demos, {}, {}, q).map(({ topic }) => topic.id).sort();
     expect(ids([plain('a', 'Alpha', 'oauth')], 'Alpha')).toEqual(['a']);

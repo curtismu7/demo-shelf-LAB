@@ -235,7 +235,8 @@ export function createChat({ demos, catalog, tags = {}, env = process.env, fetch
     const sources = evidence.filter((demo) => demoIds.includes(demo.id) || demo.id === proposedStart).map(({ composeFile, ...demo }) => ({ id: demo.id, name: demo.name, description: demo.description, catalog: demo.catalog, tags: demo.tags, documentation: demo.documentation, documents: demo.excerpts.map(({ path: name }) => name) }));
     // With no candidates nothing is a citation: any [Name] the model wrote anyway becomes plain text, so it reads as no
     // recommendation and a later follow-up cannot pick it up as one.
-    const answer = selected.length ? parsed.answer.trim() : parsed.answer.trim().replace(/\[([^\]\n]{1,120})\]/g, '$1');
+    // Every bracket goes, not bracket pairs, so a nested [[Name]] cannot leave a [Name] behind.
+    const answer = selected.length ? parsed.answer.trim() : parsed.answer.trim().replace(/[[\]]/g, '');
     // No transcript persistence or content logging: history lives only in the visitor's open drawer.
     return { status: 200, body: { schema: 'shelf-chat/1', answer, demoIds, startProposal: proposedStart, sources, missingDocumentation: sources.filter((s) => s.documentation === 'unavailable').map((s) => s.id) } };
   }
