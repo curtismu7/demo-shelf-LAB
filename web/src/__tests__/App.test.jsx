@@ -1478,7 +1478,7 @@ describe("a reply card in Find a demo has the row's controls", () => {
     render(<App />);
     await screen.findByText("Demo A");
     const menuEl = await ask();
-    expect(menuEl).toHaveAttribute("data-testid", "chat-actions-b");
+    expect(menuEl.getAttribute("data-testid")).toMatch(/^chat-actions-\d+-b$/);
     const panel = within(screen.getByTestId("chat-panel"));
     fireEvent.click(panel.getByRole("button", { name: /^Start demo Demo B/ }));
     await waitFor(() => expect(f.mock.calls.some(([url, init]) => init?.method === "POST" && String(url) === "/api/demos/b/start")).toBe(true));
@@ -1494,5 +1494,44 @@ describe("a reply card in Find a demo has the row's controls", () => {
     menuEl.open = true;
     fireEvent.click(within(menuEl).getByRole("button", { name: /^Stop this demo/ }));
     await waitFor(() => expect(f.mock.calls.some(([url, init]) => init?.method === "POST" && String(url) === "/api/demos/a/stop")).toBe(true));
+  });
+  it("the card's pill follows the demo's live state after a start, not the state when the question was asked", async () => {
+    const body = launcherShelf();
+    const f = vi.fn(async (url, init = {}) => {
+      if (String(url) === "/api/info") return { ok: true, json: async () => INFO };
+      if (String(url) === "/api/chat/config") return { ok: true, json: async () => ({ configured: true, model: "m" }) };
+      if (String(url) === "/api/chat") return { ok: true, json: async () => ({ answer: "Here you go.", demoIds: ["b"], startProposal: null, sources: [{ id: "b", documentation: "none", documents: [] }] }) };
+      if (String(url) === "/api/demos/b/start") { body.demos[1].status = { ...body.demos[1].status, state: "ready" }; return { ok: true, json: async () => ({ ok: true }) }; }
+      return { ok: true, json: async () => structuredClone(body) };
+    });
+    vi.stubGlobal("fetch", f);
+    render(<App />);
+    await screen.findByText("Demo A");
+    const menuEl = await ask();
+    const card = menuEl.closest(".pick");
+    expect(within(card).getByText("Stopped")).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: /^Start demo Demo B/ }));
+    await waitFor(() => expect(within(card).getByText("Ready to open")).toBeInTheDocument(), { timeout: 4000 });
+    expect(within(card).queryByText("Stopped")).toBeNull();
+    expect(card.querySelector("a.btn--primary")).toHaveTextContent(/^Open demo/);
+  });
+  it("a failed start from the card is announced by the row, not again by the chat card", async () => {
+    const body = launcherShelf();
+    const f = vi.fn(async (url, init = {}) => {
+      if (String(url) === "/api/info") return { ok: true, json: async () => INFO };
+      if (String(url) === "/api/chat/config") return { ok: true, json: async () => ({ configured: true, model: "m" }) };
+      if (String(url) === "/api/chat") return { ok: true, json: async () => ({ answer: "Here you go.", demoIds: ["b"], startProposal: "b", sources: [{ id: "b", documentation: "none", documents: [] }] }) };
+      if (init.method === "POST") return { ok: false, status: 409, json: async () => ({ error: "Port 4501 is taken." }) };
+      return { ok: true, json: async () => body };
+    });
+    vi.stubGlobal("fetch", f);
+    render(<App />);
+    await screen.findByText("Demo A");
+    const menuEl = await ask();
+    fireEvent.click(within(menuEl.closest(".pick")).getByRole("button", { name: /^Start demo Demo B/ }));
+    await waitFor(() => expect(screen.getAllByText(/Port 4501 is taken/).length).toBeGreaterThan(0));
+    // The shelf's note line announces every action result; besides it, only the row's message is a live alert.
+    expect(screen.getAllByRole("alert").filter((n) => !n.classList.contains("note") && /Port 4501 is taken/.test(n.textContent))).toHaveLength(1);
+    expect(within(menuEl.closest(".pick")).getByTestId("chat-card-error")).toHaveTextContent(/Port 4501 is taken/);
   });
 });

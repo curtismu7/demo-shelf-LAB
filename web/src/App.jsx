@@ -539,11 +539,14 @@ export default function App() {
   async function startFromChat(id) { await act(id, "start"); }
   // A reply card in Find a demo gets the same main button and Actions menu as the demo's row, wired to the same handlers,
   // so a demo the agent found can be opened, started, stopped or copied from the answer.
-  function controlsFor(id) {
+  // The row's controls, for a chat reply card. key tells the cards of different replies apart. The card announces a
+  // start or an error only when the demo's row is not in the list, so it is heard once.
+  function controlsFor(id, key) {
     const i = items.find((x) => !x.planned && x.id === id);
     if (!i || !data) return null;
+    const listed = sections.some((sec) => sec.rows.some((r) => !r.planned && r.id === id));
     return (
-      <RowControls item={i} menuTestId={`chat-actions-${i.id}`} present={present} startEnabled={data.startEnabled} busy={busy || data.agent === "down" || data.agent === "token-rejected"}
+      <RowControls item={i} menuTestId={`chat-actions-${key}-${i.id}`} announce={!listed} present={present} startEnabled={data.startEnabled} busy={busy || data.agent === "down" || data.agent === "token-rejected"}
         starting={starting[i.id] ? (starting[i.id].stalled ? "stalled" : "starting") : null} error={cardErrors[i.id]}
         activeAction={activeAction === `${i.id}/start` ? "start" : activeAction === `${i.id}/stop` ? "stop" : activeAction === `${i.id}/deploy` ? "deploy" : null}
         onAction={act} onCopy={copy} onDetails={showDetails} />

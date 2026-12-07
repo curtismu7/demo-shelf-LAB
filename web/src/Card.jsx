@@ -95,7 +95,9 @@ export function rowState(item, { inst, waiting }) {
 
 // The row's controls: one main button (Open demo / Start demo / Setup needed / Details), the Actions menu, and the notes
 // under them. The list row and Find a demo's reply cards both use it, so a demo found in the chat can be run from there.
-export function RowControls({ item, startEnabled, present, busy, activeAction, starting, error, onAction, onCopy, onDetails, menuTestId }) {
+export function RowControls({ item, startEnabled, present, busy, activeAction, starting, error, onAction, onCopy, onDetails, menuTestId, announce = true }) {
+  // announce: false for a second copy of a row's controls (a chat reply card while the row is in the list), so a
+  // screen reader hears a start or an error once, from the row.
   const [copied, setCopied] = useState(null);
   useEffect(() => {
     if (!copied || copied.blocked) return undefined;
@@ -118,7 +120,6 @@ export function RowControls({ item, startEnabled, present, busy, activeAction, s
   const href = item.proxyUrl || item.url;
   const launcher = !present && startEnabled && item.where !== "mock";
   const start = startAvailability(item, { startEnabled, busy, starting, install: inst });
-  const rs = rowState(item, { inst, waiting });
   const copy = async (text, what) => setCopied((await tryCopy(text)) ? { what } : { blocked: true, text });
 
   let main;
@@ -168,10 +169,10 @@ export function RowControls({ item, startEnabled, present, busy, activeAction, s
       </div>
       {(waiting || stalled || error || copied || (item.pingProducts || []).length > 0 || inst === "not-built") && (
         <div className="row__notes">
-          {waiting && <p className="row__msg" role="status"><span className="spin" aria-hidden="true" />Starting: waiting for {item.name} to answer. The first start can take a few minutes.</p>}
+          {waiting && <p className="row__msg" role={announce ? "status" : undefined}><span className="spin" aria-hidden="true" />Starting: waiting for {item.name} to answer. The first start can take a few minutes.</p>}
           {stalled && <p className="row__msg row__msg--warn">Started, but it is still not answering after 2 minutes. Check its container logs (docker compose logs).</p>}
           {!waiting && !stalled && inst === "not-built" && <p className="row__msg">{NOT_BUILT}.</p>}
-          {error && <p className="row__msg row__msg--bad" role="alert" data-testid="card-error">{error}</p>}
+          {error && <p className="row__msg row__msg--bad" role={announce ? "alert" : undefined} data-testid={announce ? "card-error" : "chat-card-error"}>{error}</p>}
           <CopyResult result={copied} />
           {(item.pingProducts || []).length > 0 && <PingProducts products={item.pingProducts} live={s.state !== "down"} />}
         </div>
