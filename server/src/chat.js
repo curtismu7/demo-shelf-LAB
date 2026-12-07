@@ -10,15 +10,33 @@ const MODEL_ANSWER = 2000;
 const STOP = new Set(['about', 'after', 'also', 'and', 'are', 'can', 'demo', 'demos', 'find', 'for', 'from', 'have', 'help', 'how', 'into', 'that', 'the', 'this', 'use', 'using', 'want', 'what', 'which', 'with', 'you', 'your']);
 const tokens = (text) => [...new Set(String(text).toLowerCase().match(/[a-z0-9][a-z0-9.-]+/g) || [])].filter((t) => t.length > 1 && !STOP.has(t));
 
+// An explicit SHELF_CHAT_* endpoint wins. Otherwise, when the shared settings file has both POLARIS_LLM_*
+// values, the chat uses Polaris through the Privilege gateway (key lab-polaris-llm-key; spec
+// AI-DEMO-Standalone docs/specs/2026-12-07-chat-agent-polaris.md). The key never leaves the server.
+export const POLARIS_DEFAULT_MODEL = 'anthropic.Polaris.Model.Smart.Medium';
+function polarisSettings(env) {
+  const base = env.POLARIS_LLM_BASE_URL?.trim();
+  const key = env.POLARIS_LLM_VIRTUAL_KEY?.trim();
+  if (!base || !key) return null;
+  try {
+    const parsed = new URL(base);
+    const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(parsed.hostname);
+    if (!(parsed.protocol === 'https:' || (parsed.protocol === 'http:' && local)) || parsed.username || parsed.password || parsed.search || parsed.hash) return { configured: false, reason: 'invalid' };
+    const model = env.POLARIS_LLM_MODEL?.trim() || POLARIS_DEFAULT_MODEL;
+    if (model.length > 160) return { configured: false, reason: 'invalid' };
+    return { configured: true, provider: 'polaris', url: `${parsed.href.replace(/\/+$/, '')}/chat/completions`, model, apiKey: key };
+  } catch { return { configured: false, reason: 'invalid' }; }
+}
+
 export function chatSettings(env = process.env) {
   const url = env.SHELF_CHAT_URL?.trim();
   const model = env.SHELF_CHAT_MODEL?.trim();
-  if (!url && !model) return { configured: false };
+  if (!url && !model) return polarisSettings(env) || { configured: false };
   try {
     const parsed = new URL(url);
     const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(parsed.hostname);
     if (!['http:', 'https:'].includes(parsed.protocol) || (parsed.protocol === 'http:' && !local) || parsed.username || parsed.password || parsed.search || parsed.hash || !model || model.length > 160) return { configured: false, reason: 'invalid' };
-    return { configured: true, url: parsed.href, model, apiKey: env.SHELF_CHAT_API_KEY || undefined };
+    return { configured: true, provider: 'custom', url: parsed.href, model, apiKey: env.SHELF_CHAT_API_KEY || undefined };
   } catch { return { configured: false, reason: 'invalid' }; }
 }
 
@@ -110,9 +128,9 @@ async function readDemoDocs(demo, budget = MAX_DOCS) {
 
 export function createChat({ demos, catalog, tags = {}, env = process.env, fetchFn = fetch } = {}) {
   const settings = chatSettings(env);
-  const config = () => ({ configured: settings.configured, model: settings.configured ? settings.model : null, reason: settings.reason || null });
+  const config = () => ({ configured: settings.configured, model: settings.configured ? settings.model : null, ...(settings.configured ? { provider: settings.provider } : {}), reason: settings.reason || null });
   async function ask(body) {
-    if (!settings.configured) return { status: 503, body: { error: 'chat-not-configured', message: 'Configure SHELF_CHAT_URL and SHELF_CHAT_MODEL in the shelf .env. Chat is optional; the launcher works without it.' } };
+    if (!settings.configured) return { status: 503, body: { error: 'chat-not-configured', message: 'Configure SHELF_CHAT_URL and SHELF_CHAT_MODEL in the shelf .env, or POLARIS_LLM_BASE_URL and POLARIS_LLM_VIRTUAL_KEY in ~/Development/.env. Chat is optional; the launcher works without it.' } };
     let input;
     try { input = parseConversation(body); } catch { return { status: 400, body: { error: 'bad-chat-request', message: `One message up to ${MAX_MESSAGE} characters and at most ${MAX_HISTORY} short history turns.` } }; }
     const previousUser = [...input.history].reverse().find((m) => m.role === 'user')?.content || '';
@@ -138,7 +156,8 @@ export function createChat({ demos, catalog, tags = {}, env = process.env, fetch
       const response = await fetchFn(settings.url, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
         headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {}) },
-        body: JSON.stringify({ model: settings.model, temperature: 0.2, max_tokens: 1200, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, contextMessage, questionMessage] }),
+        // Polaris through the gateway bridge refuses response_format; the system prompt already demands JSON only.
+        body: JSON.stringify({ model: settings.model, temperature: 0.2, max_tokens: 1200, ...(settings.provider === 'polaris' ? {} : { response_format: { type: 'json_object' } }), messages: [{ role: 'system', content: system }, contextMessage, questionMessage] }),
       });
       if (!response.ok) return { status: 502, body: { error: 'chat-upstream', message: `The configured model returned HTTP ${response.status}. No demo action was run.` } };
       raw = await response.json();

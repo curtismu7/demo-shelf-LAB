@@ -59,7 +59,7 @@ const HEALTH = {
 // Rule 94: the family's one shared settings file, ~/Development/.env. Existing process
 // env wins; the file fills the rest. Read once per process: the file is owner-edited,
 // not hot-reloaded.
-function sharedEnv(env = process.env, envFile) {
+export function sharedEnv(env = process.env, envFile) {
   const out = { ...env };
   try {
     const p = envFile || `${process.env.HOME}/Development/.env`;
