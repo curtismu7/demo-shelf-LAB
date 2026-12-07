@@ -101,16 +101,26 @@ describe('bounded retrieval', () => {
     const demos = Array.from({ length: 6 }, (_, i) => plain(`n${i}`, `Name ${i}`, 'text'));
     expect(retrieveDemos(demos, {}, {}, 'hello')).toEqual([]);
   });
-  it('a no-match question sends the model an empty candidate list, and any ids it returns are dropped', async () => {
+  it('a no-match question gets the Shelf\'s own answer, with no candidates and no model call', async () => {
     const demos = [plain('a', 'Alpha', 'oauth'), plain('b', 'Bravo', 'mfa')];
-    const provider = fetchReply({ answer: 'No demo on this shelf matched.', demoIds: ['a'] });
+    const provider = fetchReply();
     const result = await createChat({ demos, env, fetchFn: provider }).ask({ message: 'hello there' });
-    expect(sentIds(provider)).toEqual([]);
-    expect(JSON.parse(provider.mock.calls[0][1].body).messages[0].content).toContain('When the candidate list is empty');
-    expect([result.status, result.body.demoIds, result.body.sources]).toEqual([200, [], []]);
+    expect(provider).not.toHaveBeenCalled();
+    expect([result.status, result.body.demoIds, result.body.sources, result.body.startProposal]).toEqual([200, [], [], null]);
+    expect(result.body.answer).toMatch(/^No demo on this shelf matched/);
   });
-  it('on a one-demo shelf a question naming the demo still finds it', () => {
-    expect(retrieveDemos([plain('a', 'Alpha', 'oauth')], {}, {}, 'Alpha').map(({ topic }) => topic.id)).toEqual(['a']);
+  it('words found in every demo of a small shelf still send those demos, not "nothing matched"', () => {
+    const ids = (demos, q) => retrieveDemos(demos, {}, {}, q).map(({ topic }) => topic.id).sort();
+    expect(ids([plain('a', 'Alpha', 'oauth')], 'Alpha')).toEqual(['a']);
+    expect(ids([plain('a', 'Alpha', 'x'), plain('a2', 'Alpha Two', 'y')], 'Alpha')).toEqual(['a', 'a2']);
+    expect(ids([plain('p1', 'One', 'privilege gateway'), plain('p2', 'Two', 'privilege gateway'), plain('p3', 'Three', 'privilege gateway')], 'privilege gateway')).toEqual(['p1', 'p2', 'p3']);
+  });
+  it('a follow-up that names no demo is retrieved through the assistant\'s last answer', async () => {
+    const demos = [plain('z', 'Zulu', 'aws bedrock'), plain('a', 'Alpha', 'oauth'), plain('b', 'Bravo', 'mfa')];
+    const provider = fetchReply({ answer: '[Zulu] is ready to start.', demoIds: ['z'], proposedStart: 'z' });
+    const result = await createChat({ demos, env, fetchFn: provider }).ask({ message: 'ok, start it', history: [{ role: 'user', content: 'how long is it?' }, { role: 'assistant', content: '[Zulu] takes ten minutes.' }] });
+    expect(sentIds(provider)).toEqual(['z']);
+    expect([result.body.demoIds, result.body.startProposal]).toEqual([['z'], 'z']);
   });
   it('a word every demo contains, or a field name, is not a match', () => {
     const demos = Array.from({ length: 6 }, (_, i) => plain(`k${i}`, `Kit ${i}`, 'a shared kit'));
