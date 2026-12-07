@@ -694,7 +694,7 @@ export default function App() {
         )}
         <div className="head__tools">
           <ShelfLink />
-          <button type="button" className="btn" ref={chatBtn} onClick={openChat} aria-haspopup="dialog" aria-expanded={chatOpen} data-testid="open-chat"><Icon name="search" />Find a demo</button>
+          <button type="button" className="btn" ref={chatBtn} onClick={openChat} aria-haspopup="dialog" aria-expanded={chatOpen} data-testid="open-chat" title="An AI agent that finds the right demo to run or learn from"><span className="btn__ai" aria-hidden="true">✨</span>Find a demo<span className="sr"> (AI agent)</span></button>
           {task === "develop" && (
             <Menu label="Group actions" icon="squares" testId="group-actions">
               <MenuLabel>Start</MenuLabel>

@@ -1424,3 +1424,16 @@ describe("task switch (concept 3): presets over the same controls", () => {
     expect(screen.getByText(/No demo is running. Choose Develop & test to start one/)).toBeInTheDocument();
   });
 });
+
+describe("Find a demo says it is an AI agent", () => {
+  it("shows the sparkles mark, and its accessible name and tip call it an AI agent", async () => {
+    mockFetch(shelf());
+    render(<App />);
+    await screen.findByText("Demo A");
+    const btn = screen.getByTestId("open-chat");
+    expect(btn).toHaveAccessibleName("Find a demo (AI agent)");
+    expect(btn.querySelector(".btn__ai")).toHaveTextContent("✨");
+    expect(btn.querySelector(".btn__ai")).toHaveAttribute("aria-hidden", "true");
+    expect(btn).toHaveAttribute("title", expect.stringMatching(/AI agent/));
+  });
+});
