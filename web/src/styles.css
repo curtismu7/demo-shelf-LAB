@@ -801,3 +801,8 @@ details.menu[open] .menu__chevron { transform: rotate(180deg); }
 .btn__ai { font-size: 1rem; line-height: 1; }
 /* The floating launcher carries the same AI mark as the header button, as a corner badge on the chat bubble. */
 .chat-launcher__ai { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 14px; line-height: 1; box-shadow: 0 1px 3px var(--shadow-ink); }
+/* A demo picked in the chat: its row is scrolled into view and marked for a moment. */
+.row[data-shown="true"] { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); transition: background 0.3s; }
+.chat__citation { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.pick__name { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pick__name:hover, .chat__citation:hover { color: var(--accent); }

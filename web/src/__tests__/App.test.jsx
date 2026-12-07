@@ -1437,3 +1437,24 @@ describe("Find a demo says it is an AI agent", () => {
     expect(btn).toHaveAttribute("title", expect.stringMatching(/AI agent/));
   });
 });
+
+describe("a demo picked in the chat shows in the list", () => {
+  const chat = (body, citeId) => vi.stubGlobal("fetch", vi.fn(async (url) => {
+    if (String(url) === "/api/info") return { ok: true, json: async () => INFO };
+    if (String(url) === "/api/chat/config") return { ok: true, json: async () => ({ configured: true, model: "m" }) };
+    if (String(url) === "/api/chat") return { ok: true, json: async () => ({ answer: "Try [Demo C].", demoIds: [citeId], startProposal: null, sources: [{ id: citeId, documentation: "none", documents: [] }] }) };
+    return { ok: true, json: async () => body };
+  }));
+  it("filters the list to it, marks its row and announces it", async () => {
+    chat(shelf(), "c");
+    render(<App />);
+    await screen.findByText("Demo A");
+    fireEvent.click(screen.getByTestId("open-chat"));
+    fireEvent.click(await screen.findByRole("button", { name: "Find a short token-exchange demo" }));
+    const picks = await screen.findAllByRole("button", { name: "Demo C" });
+    fireEvent.click(picks[0]); // its name in the answer
+    expect(screen.queryAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Demo C"]);
+    expect(rowEl("Demo C")).toHaveAttribute("data-shown", "true");
+    expect(liveRegion()).toHaveTextContent("Demo C is shown in the list");
+  });
+});
