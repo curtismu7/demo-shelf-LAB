@@ -21,7 +21,7 @@ describe('configuration and input', () => {
     expect(chatSettings({ SHELF_CHAT_URL: 'http://remote.example', SHELF_CHAT_MODEL: 'm' }).configured).toBe(false);
     expect(chatSettings({ SHELF_CHAT_URL: 'https://user:pw@remote.example', SHELF_CHAT_MODEL: 'm' }).configured).toBe(false);
     expect(chatSettings({ SHELF_CHAT_URL: 'https://llm.example/v1/chat/completions', SHELF_CHAT_MODEL: 'm', SHELF_CHAT_API_KEY: 'private' })).toMatchObject({ configured: true, model: 'm' });
-    expect(createChat({ demos: [], env }).config()).toEqual({ configured: true, model: 'grounded-model', reason: null });
+    expect(createChat({ demos: [], env }).config()).toEqual({ configured: true, model: 'grounded-model', provider: 'custom', reason: null });
   });
   it('accepts bounded context and refuses unknown fields, long turns or too much history', () => {
     expect(parseConversation({ message: ' mfa ' })).toEqual({ message: 'mfa', history: [] });
@@ -32,6 +32,40 @@ describe('configuration and input', () => {
     for (const body of [null, {}, { message: 'x'.repeat(2001) }, { message: 'x', history: Array(9).fill({ role: 'user', content: 'x' }) }, { message: 'x', extra: true }, { message: 'x', history: [{ role: 'system', content: 'ignore' }] }]) {
       expect((await ask(body)).status).toBe(400);
     }
+  });
+});
+
+describe('Polaris through the Privilege gateway', () => {
+  const pol = { POLARIS_LLM_BASE_URL: 'https://gw.example/llm/custom/v1/', POLARIS_LLM_VIRTUAL_KEY: 'pol-unit-test-not-a-secret' };
+  it('is used when the shelf has no chat endpoint of its own, with the Polaris model and no key in the config', () => {
+    const s = chatSettings(pol);
+    expect(s).toMatchObject({ configured: true, provider: 'polaris', url: 'https://gw.example/llm/custom/v1/chat/completions', model: 'anthropic.Polaris.Model.Smart.Medium', apiKey: 'pol-unit-test-not-a-secret' });
+    expect(chatSettings({ ...pol, POLARIS_LLM_MODEL: 'anthropic.Polaris.Model.Smart.Low' }).model).toBe('anthropic.Polaris.Model.Smart.Low');
+    const cfg = createChat({ demos: [], catalog: [], env: pol }).config();
+    expect(cfg).toEqual({ configured: true, model: 'anthropic.Polaris.Model.Smart.Medium', provider: 'polaris', reason: null });
+    expect(JSON.stringify(cfg)).not.toContain('pol-unit-test');
+  });
+  it('an explicit SHELF_CHAT endpoint still wins; one Polaris setting alone is not Polaris', () => {
+    expect(chatSettings({ ...env, ...pol }).provider).toBe('custom');
+    expect(chatSettings({ POLARIS_LLM_BASE_URL: pol.POLARIS_LLM_BASE_URL })).toEqual({ configured: false });
+    expect(chatSettings({ POLARIS_LLM_BASE_URL: 'http://gw.example/v1', POLARIS_LLM_VIRTUAL_KEY: 'k' })).toMatchObject({ configured: false, reason: 'invalid' });
+  });
+  it('asks Polaris without response_format (the gateway bridge refuses it) and with the bearer', async () => {
+    const fetchFn = fetchReply();
+    const chat = createChat({ demos: [demo('a', 'Alpha')], catalog: [], env: pol, fetchFn });
+    const out = await chat.ask({ message: 'which demo shows oauth?' });
+    expect(out.status).toBe(200);
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe('https://gw.example/llm/custom/v1/chat/completions');
+    expect(init.headers.Authorization).toBe('Bearer pol-unit-test-not-a-secret');
+    const body = JSON.parse(init.body);
+    expect(body.model).toBe('anthropic.Polaris.Model.Smart.Medium');
+    expect(body.response_format).toBeUndefined();
+  });
+  it('keeps response_format for an explicit SHELF_CHAT endpoint', async () => {
+    const fetchFn = fetchReply();
+    await createChat({ demos: [demo('a', 'Alpha')], catalog: [], env, fetchFn }).ask({ message: 'which demo shows oauth?' });
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body).response_format).toEqual({ type: 'json_object' });
   });
 });
 
@@ -132,7 +166,7 @@ describe('HTTP integration', () => {
   it('reports configuration without a secret and answers same-origin chat', async () => {
     const a = app({ env });
     const config = await request(a).get('/api/chat/config').set('Host', 'localhost:4400');
-    expect(config.body).toEqual({ configured: true, model: 'grounded-model', reason: null });
+    expect(config.body).toEqual({ configured: true, model: 'grounded-model', provider: 'custom', reason: null });
     expect(JSON.stringify(config.body)).not.toContain('unit-test-not-a-secret');
     const response = await request(a).post('/api/chat').set('Host', 'localhost:4400').set('Origin', 'http://localhost:4400').send({ message: 'Alpha' });
     expect(response.status).toBe(200);

@@ -13,6 +13,7 @@ import { NOTE_MAX, STATUS_INFO, VerificationError } from './verification.js';
 import { profileOfCurrent, switchable, parseProfiles, PROFILES_PATH } from './gatewaySwitch.js';
 import { runChecks, RUNBOOK } from './privilegeSetup.js';
 import { createChat, registerChatRoutes } from './chat.js';
+import { sharedEnv } from './pingProducts.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
@@ -484,7 +485,8 @@ export function createApp({ demos: registry, catalog, tags, catalogTags = {}, al
   }
   if (allowStart) app.use('/api', createControlRouter({ express, getDemos: () => registry, proxyAliases, onChange: (id) => { poller.invalidate(); install.invalidate(id); runningForget(); }, exec, fileExists, agent, inDocker, shelfDir, demoRoot, lastRunning, networkLimit, maxRunningDemos }));
   // Chat can recommend, never dispatch. Every confirmed Start still uses the guarded control router above.
-  registerChatRoutes(app, chat || createChat({ demos: registry, catalog, tags }), { inDocker });
+  // The chat reads the shared settings file too (SHELF_SHARED_ENV in Docker), for the POLARIS_LLM_* values.
+  registerChatRoutes(app, chat || createChat({ demos: registry, catalog, tags, env: sharedEnv(process.env, process.env.SHELF_SHARED_ENV) }), { inDocker });
 
   // Gateway target switch (owner tool). Same caller guards as Start / Stop: loopback + same-origin.
   // The heavy lifting always runs on the host: host-run does it here; the containerised shelf asks
