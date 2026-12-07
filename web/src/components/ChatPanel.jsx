@@ -35,6 +35,10 @@ function answerNodes(text, citations) {
 }
 
 // One reply card per cited demo: its state in the shelf's words, Open when it is up, and Show in list.
+// The Ping mark is fetched from the site root, like /assets: behind the lab-proxy the page lives at /demo-shelf/, and a
+// relative path would ask for /demo-shelf/branding/..., which the proxy does not route.
+const MARK = "/branding/ping-logo.png";
+
 function PickCard({ demo, onShow, onStart, startEnabled, launcherBusy, starting }) {
   // A cited source that is not on this shelf has no status: it is not up and cannot be started from here.
   const onShelf = Boolean(demo.status);
@@ -152,7 +156,7 @@ export default function ChatPanel({ open, onOpen, onClose, config, demos, presen
                   ? <li key={message.id} className="chat__you"><p>{message.content}</p></li>
                   : (
                     <li key={message.id} className="chat__agent">
-                      <span className="chat__avatar"><img src="branding/ping-logo.png" alt="" className="chat__mark" /></span>
+                      <span className="chat__avatar"><img src={MARK} alt="" className="chat__mark" /></span>
                       <div className="chat__answer">
                         <span className="sr">Shelf assistant · {config.model}</span>
                         <p>{answerNodes(message.content, message.citations || [])}</p>
@@ -162,7 +166,7 @@ export default function ChatPanel({ open, onOpen, onClose, config, demos, presen
                   ))}
                 {pending && (
                   <li className="chat__agent">
-                    <span className="chat__avatar is-working"><img src="branding/ping-logo.png" alt="" className="chat__mark" /></span>
+                    <span className="chat__avatar is-working"><img src={MARK} alt="" className="chat__mark" /></span>
                     <p className="chat__pending" role="status">Working on it…</p>
                   </li>
                 )}
