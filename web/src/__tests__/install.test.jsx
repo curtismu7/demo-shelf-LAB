@@ -8,11 +8,18 @@ const st = (state) => ({ state, lastChecked: "2026-10-21T10:00:00Z", latencyMs: 
 const REPO = "https://github.com/curtismu7/x-LAB";
 const card = (id, name, over = {}) => ({ id, name, catalogId: id.toUpperCase(), kind: "Demo", group: "C", wave: 0, description: `${name} text`, url: "http://localhost:4500", where: "installed", composeFile: "/x/c.yml", startCommand: "docker compose -f /x/c.yml up -d", canStart: true, install: "unknown", imagesBuilt: null, repo: null, status: st("down"), ...over });
 const body = (demos, over = {}) => ({ startEnabled: true, agent: "up", installPending: false, groups: { C: "Tokens" }, demos, planned: [], ...over });
-const cardOf = (name) => within(screen.getByRole("heading", { name }).closest("article"));
+const rowEl = (name) => screen.getByRole("heading", { name }).closest("article");
+const cardOf = (name) => within(rowEl(name));
 const mockFetch = (b) => { const f = vi.fn(async () => ({ ok: true, json: async () => b })); vi.stubGlobal("fetch", f); return f; };
 const clipboard = (writeText) => Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-const start = (name) => cardOf(name).getByRole("button", { name: /^Start/ });
-const stop = (name) => cardOf(name).getByRole("button", { name: /^Stop/ });
+// Menus are <details class="menu">: open the row's Actions menu as a person would before choosing an item in it.
+const actionsOf = (name) => { const d = rowEl(name).querySelector("details.menu"); d.open = true; return within(d); };
+const start = (name) => cardOf(name).getByRole("button", { name: /^(Start demo|Setup needed)/ });
+const queryStart = (name) => cardOf(name).queryByRole("button", { name: /^(Start demo|Setup needed)/ });
+const stop = (name) => actionsOf(name).getByRole("button", { name: /^Stop this demo/ });
+const queryStop = (name) => actionsOf(name).queryByRole("button", { name: /^Stop this demo/ });
+const copyInstall = (name) => actionsOf(name).queryByRole("button", { name: /^Copy install command/ });
+const presentOn = () => { const s = screen.getByTestId("settings"); s.open = true; fireEvent.click(within(s).getByRole("checkbox", { name: /Presentation view/ })); };
 const NOT_BUILT = "Installed, not built yet: Start builds it (can take a few minutes)";
 beforeEach(() => { window.history.replaceState(null, "", "/?status=all"); }); // tests look at every card; the page itself opens on Ready
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); window.history.replaceState(null, "", "/"); });
@@ -20,25 +27,30 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); window.history.repl
 const render1 = async (demos, name, over) => { mockFetch(body(demos, over)); render(<App />); await screen.findByRole("heading", { name }); };
 
 describe("install states on a card", () => {
-  it("running: unchanged (Stop on, Start off, no install text)", async () => {
+  it("running: Open demo, Stop on, no Start, no install text", async () => {
     await render1([card("r", "Run R", { install: "installed", imagesBuilt: true, status: st("ready") })], "Run R");
     expect(stop("Run R")).toBeEnabled();
-    expect(start("Run R")).toBeDisabled();
-    expect(start("Run R")).toHaveAttribute("title", "Already running");
-    expect(cardOf("Run R").queryByText(/Installed, |Not installed/)).toBeNull();
+    expect(cardOf("Run R").getByRole("link", { name: /^Open demo/ })).toBeInTheDocument();
+    expect(queryStart("Run R")).toBeNull(); // already running: the main button opens it
+    expect(cardOf("Run R").queryByText(/Installed, |Not installed|not built/)).toBeNull();
   });
   it("running wins even if the server said not installed", async () => {
     await render1([card("r", "Run R", { install: "not-installed", status: st("ready"), repo: REPO })], "Run R");
     expect(cardOf("Run R").queryByText("Not installed")).toBeNull();
-    expect(cardOf("Run R").queryByRole("button", { name: /Copy clone/ })).toBeNull();
+    expect(cardOf("Run R").getByText("Ready to open")).toBeInTheDocument();
+    expect(copyInstall("Run R")).toBeNull();
+    expect(actionsOf("Run R").queryByRole("button", { name: /^Install and start/ })).toBeNull();
     expect(stop("Run R")).toBeEnabled();
   });
-  it("installed and stopped: says so in text, Start enabled with no warning", async () => {
+  it("installed and stopped: says Stopped and what to do next, Start demo enabled with no warning, no Stop", async () => {
     await render1([card("s", "Stopped S", { install: "installed", imagesBuilt: true })], "Stopped S");
-    expect(cardOf("Stopped S").getByText("Installed, not answering.")).toBeInTheDocument();
+    expect(cardOf("Stopped S").getByText("Stopped")).toHaveClass("pill");
+    expect(cardOf("Stopped S").getByText("Start to use this demo")).toBeInTheDocument();
+    expect(rowEl("Stopped S")).toHaveAttribute("data-install", "stopped");
+    expect(start("Stopped S")).toHaveAccessibleName("Start demo Stopped S (Installed)");
     expect(start("Stopped S")).toBeEnabled();
     expect(start("Stopped S")).not.toHaveAttribute("title");
-    expect(stop("Stopped S")).toBeDisabled();
+    expect(queryStop("Stopped S")).toBeNull();
   });
   it("installed but images not built: says so in text and in the tooltip, Start stays enabled", async () => {
     await render1([card("n", "Unbuilt N", { install: "installed", imagesBuilt: false })], "Unbuilt N");
@@ -51,15 +63,19 @@ describe("install states on a card", () => {
     expect(cardOf("Maybe U").queryByText(/not built/)).toBeNull();
     expect(start("Maybe U")).toBeEnabled();
   });
-  it("not installed: a visible tag, Start disabled with a reason, Stop disabled, Copy clone command", async () => {
+  it("not installed: a visible status, Setup needed disabled with a reason, no Stop, install options in Actions", async () => {
     await render1([card("i", "Absent I", { install: "not-installed", repo: REPO })], "Absent I");
     const c = cardOf("Absent I");
-    expect(c.getByText("Not installed")).toBeInTheDocument();
-    expect(c.getByText(/Get the repo next to the shelf/)).toBeInTheDocument();
+    expect(c.getByText("Not installed")).toHaveClass("pill");
+    expect(c.getByText("Setup is needed first")).toBeInTheDocument();
+    expect(c.getByText("Its Actions menu says how to install it.")).toBeInTheDocument();
+    expect(start("Absent I")).toHaveAccessibleName("Setup needed for Absent I (Installed)");
     expect(start("Absent I")).toBeDisabled();
-    expect(start("Absent I")).toHaveAttribute("title", expect.stringMatching(/^Not installed on this machine/));
-    expect(stop("Absent I")).toBeDisabled();
-    expect(c.getByRole("button", { name: /Copy clone command/ })).toBeEnabled();
+    expect(start("Absent I")).toHaveAttribute("title", expect.stringMatching(/^Not installed on this machine. Get the repo next to the shelf/));
+    expect(queryStop("Absent I")).toBeNull();
+    expect(copyInstall("Absent I")).toBeEnabled();
+    expect(actionsOf("Absent I").getByRole("button", { name: /^Install and start/ })).toBeEnabled();
+    expect(actionsOf("Absent I").getByRole("link", { name: /^Read setup instructions/ })).toHaveAttribute("href", REPO);
     expect(c.getByRole("heading", { name: "Absent I" }).closest("article")).toHaveAttribute("data-install", "not-installed");
   });
   it("not installed without a repo (or with an unusable one): tag and reason, but no Copy button", async () => {
@@ -68,7 +84,7 @@ describe("install states on a card", () => {
       const { unmount } = (mockFetch(body([card("i", `Absent ${i}`, { install: "not-installed", repo })])), render(<App />));
       await screen.findByRole("heading", { name: `Absent ${i}` });
       expect(cardOf(`Absent ${i}`).getByText("Not installed")).toBeInTheDocument();
-      expect(cardOf(`Absent ${i}`).queryByRole("button", { name: /Copy clone/ })).toBeNull();
+      expect(copyInstall(`Absent ${i}`)).toBeNull();
       unmount();
     }
   });
@@ -78,7 +94,7 @@ describe("install states on a card", () => {
     expect(start("Unsure K")).toBeEnabled();
     expect(start("Unsure K")).not.toHaveAttribute("title");
     expect(c.queryByText(/Not installed|Installed, /)).toBeNull();
-    expect(c.queryByRole("button", { name: /Copy clone/ })).toBeNull();
+    expect(copyInstall("Unsure K")).toBeNull();
   });
   it("an older server that sends no install field behaves as unknown", async () => {
     const { install, imagesBuilt, repo, ...old } = card("o", "Old O"); // eslint-disable-line no-unused-vars
@@ -94,18 +110,21 @@ describe("install states on a card", () => {
   });
   it("mock and planned cards have no install state, even if the data says so", async () => {
     await render1([card("m", "Mock M", { where: "mock", composeFile: null, startCommand: null, canStart: false, install: "not-installed", repo: REPO, status: st("ready") })], "Mock M", { planned: [{ id: "A3", name: "Planned P", kind: "Demo", group: "C", wave: 1, install: "not-installed", status: { state: "planned" } }] });
-    expect(screen.queryByText("Not installed")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Copy clone/ })).toBeNull();
+    // The sidebar has a "Not installed" filter, so look inside the rows.
+    for (const row of screen.getAllByRole("article")) {
+      expect(within(row).queryByText("Not installed")).toBeNull();
+      expect(within(row).queryByText("Copy install command")).toBeNull();
+    }
   });
-  it("Present mode hides the install text and the Copy button", async () => {
+  it("Presentation view hides the install status and the Copy install command", async () => {
     await render1([card("i", "Absent I", { install: "not-installed", repo: REPO })], "Absent I");
-    fireEvent.click(screen.getByRole("button", { name: "Present" }));
-    expect(screen.queryByText("Not installed")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Copy clone/ })).toBeNull();
+    presentOn();
+    expect(cardOf("Absent I").queryByText("Not installed")).toBeNull();
+    expect(cardOf("Absent I").queryByText("Copy install command")).toBeNull();
   });
   it("the Details drawer says it in words and shows the command as text", async () => {
     await render1([card("i", "Absent I", { install: "not-installed", repo: REPO })], "Absent I");
-    fireEvent.click(cardOf("Absent I").getByRole("button", { name: /Details/ }));
+    fireEvent.click(actionsOf("Absent I").getByRole("button", { name: /^About this demo/ }));
     const d = screen.getByRole("dialog", { name: "Absent I details" });
     expect(within(d).getByText("On this machine").nextSibling).toHaveTextContent("Not installed");
     expect(within(d).getByText(`git clone ${REPO}.git`)).toBeInTheDocument();
@@ -116,38 +135,39 @@ describe("loopback URLs stay out of sight when the lab has a lab-proxy address",
   const PROXY = "https://local.ping-devops.com:8443/x/";
   it("Details shows the proxy address as the URL, not the registered loopback one", async () => {
     await render1([card("p", "Proxied P", { proxyUrl: PROXY })], "Proxied P");
-    fireEvent.click(cardOf("Proxied P").getByRole("button", { name: /Details/ }));
+    fireEvent.click(actionsOf("Proxied P").getByRole("button", { name: /^Details & troubleshooting/ }));
     const d = screen.getByRole("dialog", { name: "Proxied P details" });
     expect(within(d).getByText(PROXY)).toBeInTheDocument();
     expect(within(d).queryByText("http://localhost:4500")).toBeNull();
   });
-  it("Copy URL on a stopped lab copies the proxy address", async () => {
+  it("Copy demo link on a stopped lab copies the proxy address", async () => {
     const writeText = vi.fn(async () => {});
     clipboard(writeText);
     await render1([card("p", "Proxied P", { proxyUrl: PROXY })], "Proxied P");
-    fireEvent.click(cardOf("Proxied P").getByRole("button", { name: /Copy URL/ }));
+    fireEvent.click(actionsOf("Proxied P").getByRole("button", { name: /^Copy demo link/ }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(PROXY));
   });
   it("a lab with no proxy address still shows and copies its registered URL", async () => {
     const writeText = vi.fn(async () => {});
     clipboard(writeText);
     await render1([card("n", "Plain N")], "Plain N");
-    fireEvent.click(cardOf("Plain N").getByRole("button", { name: /Copy URL/ }));
+    fireEvent.click(actionsOf("Plain N").getByRole("button", { name: /^Copy demo link/ }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("http://localhost:4500"));
-    fireEvent.click(cardOf("Plain N").getByRole("button", { name: /Details/ }));
+    expect(await cardOf("Plain N").findByText("Copied the demo link")).toHaveAttribute("role", "status");
+    fireEvent.click(actionsOf("Plain N").getByRole("button", { name: /^Details & troubleshooting/ }));
     expect(within(screen.getByRole("dialog", { name: "Plain N details" })).getByText("http://localhost:4500")).toBeInTheDocument();
   });
 });
 
-describe("Copy clone command", () => {
+describe("Copy install command (the clone command)", () => {
   it("copies exactly git clone <repo>.git inside the click and says Copied", async () => {
     const writeText = vi.fn(async () => {});
     clipboard(writeText);
     await render1([card("i", "Absent I", { install: "not-installed", repo: REPO })], "Absent I");
-    fireEvent.click(cardOf("Absent I").getByRole("button", { name: /Copy clone command/ }));
+    fireEvent.click(copyInstall("Absent I"));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`git clone ${REPO}.git`));
     expect(writeText).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(cardOf("Absent I").getByText("Copied")).toBeInTheDocument());
+    await waitFor(() => expect(cardOf("Absent I").getByText("Copied the install command")).toHaveAttribute("role", "status"));
   });
   it("a repo address that already ends in .git gives the same command", () => {
     expect(cloneCommand(`${REPO}.git`)).toBe(`git clone ${REPO}.git`);
@@ -156,16 +176,16 @@ describe("Copy clone command", () => {
   it("if the browser refuses, the command is shown as text and selected, and nothing says Copied", async () => {
     clipboard(vi.fn(async () => { throw new Error("denied"); }));
     await render1([card("i", "Absent I", { install: "not-installed", repo: REPO })], "Absent I");
-    fireEvent.click(cardOf("Absent I").getByRole("button", { name: /Copy clone command/ }));
+    fireEvent.click(copyInstall("Absent I"));
     const code = await within(screen.getByRole("heading", { name: "Absent I" }).closest("article")).findByText(`git clone ${REPO}.git`);
     expect(code.tagName).toBe("CODE");
-    expect(cardOf("Absent I").queryByText("Copied")).toBeNull();
+    expect(cardOf("Absent I").queryByText(/^Copied/)).toBeNull();
     await waitFor(() => expect(window.getSelection().toString()).toBe(`git clone ${REPO}.git`));
   });
   it("if there is no clipboard at all it falls back the same way", async () => {
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     await render1([card("i", "Absent I", { install: "not-installed", repo: REPO })], "Absent I");
-    fireEvent.click(cardOf("Absent I").getByRole("button", { name: /Copy clone command/ }));
+    fireEvent.click(copyInstall("Absent I"));
     expect(await cardOf("Absent I").findByText(`git clone ${REPO}.git`)).toBeInTheDocument();
   });
 });
@@ -194,8 +214,9 @@ describe("first load while the install check is pending", () => {
     vi.stubGlobal("fetch", f);
     render(<App />);
     await screen.findByRole("heading", { name: "Absent I" });
-    expect(screen.queryByText("Not installed")).toBeNull();
-    expect(await screen.findByText("Not installed", {}, { timeout: 8000 })).toBeInTheDocument(); // the 30 s timer has not fired: this is the quick look
+    // The sidebar always has a "Not installed" filter, so look at the row's status.
+    expect(cardOf("Absent I").queryByText("Not installed")).toBeNull();
+    await waitFor(() => expect(cardOf("Absent I").getByText("Not installed")).toBeInTheDocument(), { timeout: 8000 }); // the 30 s timer has not fired: this is the quick look
     await new Promise((r) => setTimeout(r, 100)); // let mount-time one-shots (notice/shelf-link) settle
     const base = f.mock.calls.length;
     await new Promise((r) => setTimeout(r, 1500));
@@ -214,7 +235,7 @@ describe("shared Ping products warning (rule 20)", () => {
   });
   it("a down product warns with a human name", async () => {
     await render1([card("p2", "Warn P", { pingProducts: [{ product: "pingfederate", state: "down" }, { product: "pingone", state: "ready" }] })], "Warn P");
-    const w = cardOf("Warn P").getByText(/Needs shared Ping/).closest("p");
+    const w = cardOf("Warn P").getByText(/Needs shared Ping/).closest(".row__msg");
     expect(w.textContent).toMatch(/PingFederate: no shared instance running/);
     expect(w.textContent).not.toMatch(/PingOne/); // ready products are not listed
   });

@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { cloneCommand, installState, NOT_BUILT, NOT_INSTALLED_HINT } from "./install.js";
+import Icon from "./components/Icon.jsx";
+import { Menu, MenuDivider, MenuItem, MenuLabel, MenuLink } from "./components/Menu.jsx";
 import { LABELS, HINTS } from "./status.js";
 import { VerifyBadge } from "./components/VerifyMark.jsx";
 import { isUp, startAvailability } from "./startAvailability.js";
@@ -11,35 +13,21 @@ export function StatusLight({ state }) {
 export { isUp };
 export const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour12: false }) : null);
 
-const MAX_PILLS = 6;
-
-function TagPills({ item, tagInfo, picked, onTag }) {
-  const known = (item.tags || []).filter((t) => tagInfo?.has(t));
-  if (!known.length) return null;
-  return (
-    <ul className="tag-pills" aria-label="Tags">
-      {known.slice(0, MAX_PILLS).map((t) => (
-        <li key={t}>
-          <button type="button" className="tag-pill" aria-pressed={picked?.has(t) || false} title={tagInfo.get(t).hint} onClick={() => onTag?.(t)}>{tagInfo.get(t).label}</button>
-        </li>
-      ))}
-      {known.length > MAX_PILLS && <li className="tag-more">+{known.length - MAX_PILLS} more in Details</li>}
-    </ul>
-  );
+// Copying runs inside the click. The answer shows under the row: "Copied", or, when the browser refuses, the text itself, selected,
+// so Ctrl/Cmd+C finishes the job.
+async function tryCopy(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-// "Not installed" next to a Copy button for the clone command. Copy runs inside the click; if the browser refuses, the command is
-// shown as text and selected so Ctrl/Cmd+C finishes the job.
-function CloneCopy({ name, command }) {
-  const [state, setState] = useState(null); // null | "copied" | "blocked"
+function CopyResult({ result }) {
   const codeRef = useRef(null);
   useEffect(() => {
-    if (state !== "copied") return undefined;
-    const t = setTimeout(() => setState(null), 2500);
-    return () => clearTimeout(t);
-  }, [state]);
-  useEffect(() => {
-    if (state !== "blocked" || !codeRef.current) return;
+    if (!result?.blocked || !codeRef.current) return;
     try {
       const range = document.createRange();
       range.selectNodeContents(codeRef.current);
@@ -47,63 +35,11 @@ function CloneCopy({ name, command }) {
       sel.removeAllRanges();
       sel.addRange(range);
     } catch { /* the text is still on screen */ }
-  }, [state]);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(command);
-      setState("copied");
-    } catch {
-      setState("blocked");
-    }
-  }
-  return (
-    <>
-      <button type="button" onClick={copy}>Copy clone command<span className="sr"> for {name}</span></button>
-      <span className="box__copied" role="status">{state === "copied" ? "Copied" : ""}</span>
-      {state === "blocked" && <code className="box__clone mono" ref={codeRef}>{command}</code>}
-    </>
-  );
-}
-
-// Copy start command, with a visible answer next to it (the live-region announcement alone is invisible).
-function StartCopy({ item, label, onCopy }) {
-  const [state, setState] = useState(null); // null | "copied" | "blocked"
-  useEffect(() => {
-    if (!state) return undefined;
-    const t = setTimeout(() => setState(null), 2500);
-    return () => clearTimeout(t);
-  }, [state]);
-  return (
-    <>
-      <button type="button" onClick={async () => setState((await onCopy(item)) ? "copied" : "blocked")}>Copy start command<span className="sr"> for {label}</span></button>
-      <span className="box__copied" aria-hidden="true" data-state={state || undefined}>{state === "copied" ? "\u2713 Copied" : state === "blocked" ? "Blocked: see Details" : ""}</span>
-    </>
-  );
-}
-
-// Copy the app's URL, offered when the app is down (Open only renders when up).
-function UrlCopy({ item, label }) {
-  const [state, setState] = useState(null); // null | "copied" | "blocked"
-  useEffect(() => {
-    if (!state) return undefined;
-    const t = setTimeout(() => setState(null), 2500);
-    return () => clearTimeout(t);
-  }, [state]);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(item.proxyUrl || item.url);
-      setState("copied");
-    } catch {
-      setState("blocked");
-    }
-  };
-  return (
-    <>
-      <button type="button" onClick={copy}>Copy URL<span className="sr"> for {label}</span></button>
-      <span className="box__copied" aria-hidden="true" data-state={state || undefined}>{state === "copied" ? "\u2713 Copied" : state === "blocked" ? "Blocked" : ""}</span>
-      {state === "blocked" && <code className="box__clone mono" title="The URL Open goes to">{item.proxyUrl || item.url}</code>}
-    </>
-  );
+  }, [result]);
+  if (!result) return null;
+  return result.blocked
+    ? <p className="row__msg">Copy was blocked by the browser. Select it here: <code className="row__code mono" ref={codeRef}>{result.text}</code></p>
+    : <p className="row__msg row__msg--ok" role="status">Copied {result.what}</p>;
 }
 
 const PING_LABELS = {
@@ -127,90 +63,141 @@ function PingProducts({ products, live }) {
     return `${name}: state unknown`;
   };
   return (
-    <p className="box__install box__ping" data-state="warn">
-      <span className="box__tag">Needs shared Ping</span>{" "}
-      <ul className="box__pinglist">
+    <div className="row__msg row__msg--warn">
+      <span className="row__tag">Needs shared Ping</span>{" "}
+      <ul className="row__pinglist">
         {problems.map((p) => (
           <li key={p.product}>{say(p)}{live ? "" : " (the app is down anyway)"}</li>
         ))}
       </ul>
-    </p>
+    </div>
   );
 }
 
-export function Card({ item, startEnabled, present, busy, activeAction, starting, error, onAction, onCopy, onDetails, tagInfo, picked, onTag }) {
-  const s = item.status;
+const KIND_ICON = { Demo: "presentation", Tester: "sliders", Tool: "code" };
+
+// The pill and the "what to do next" line, from the server's state and the install state. One place, so the row,
+// the chat's reply cards and the tests agree on the words.
+export function rowState(item, { inst, waiting }) {
+  if (item.planned) return { pill: "Planned", tone: "", next: "Not on this shelf yet", why: "A planned or built app that is not registered here. See Details." };
+  const s = item.status?.state;
+  if (waiting) return { pill: "Starting", tone: "info", next: "Please wait", why: "Waiting for it to answer. The first start can take a few minutes." };
+  if (s === "ready") return { pill: "Ready to open", tone: "ok", next: "Open the demo", why: "Launches in a new browser tab." };
+  if (s === "needs-setup") return { pill: "Needs setup", tone: "warn", next: "You can open it now", why: "It says its setup is not finished. Its doctor page says what is missing." };
+  if (s === "broken") return { pill: "Broken", tone: "bad", next: "It reports a problem", why: "Open Details for the fix." };
+  if (s === "up-no-contract") return { pill: "Up (no health contract)", tone: "ok", next: "Open the demo", why: "It answers, but has no health check, so the shelf cannot tell if it is set up." };
+  if (s === "unknown") return { pill: "Unknown", tone: "warn", next: "Open the demo", why: "It answered with a health reply the shelf could not read." };
+  if (item.where === "mock") return { pill: "Stopped", tone: "", next: "A hosted copy", why: "Open it when it is up." };
+  if (inst === "not-installed") return { pill: "Not installed", tone: "bad", next: "Setup is needed first", why: "Its Actions menu says how to install it." };
+  if (inst === "not-built") return { pill: "Stopped", tone: "", next: "Start to use this demo", why: "The first start builds it and can take a few minutes." };
+  return { pill: "Stopped", tone: "", next: "Start to use this demo", why: "Starts it in Docker." };
+}
+
+export function Card({ item, startEnabled, present, busy, activeAction, starting, error, onAction, onCopy, onDetails }) {
+  const [copied, setCopied] = useState(null);
+  useEffect(() => {
+    if (!copied || copied.blocked) return undefined;
+    const t = setTimeout(() => setCopied(null), 2500);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const details = (title = "Details & troubleshooting", hint = "What its state means, the fix, its address, ports and tags.") => (
+    <MenuItem icon="info" title={title} hint={hint} onClick={() => onDetails(item)} />
+  );
+
   if (item.planned) {
+    const rs = rowState(item, {});
     return (
-      <article className="box" data-planned="true" data-kind={item.kind || "none"} aria-label={`${item.name} (planned)`}>
-        <h3>{item.name}</h3>
-        <p className="box__meta">{item.id} · {item.kind || "Item"} · wave {item.wave ?? "?"}</p>
-        <StatusLight state="planned" />
-        <TagPills item={item} tagInfo={tagInfo} picked={picked} onTag={onTag} />
-        <div className="box__actions">
-          <button type="button" onClick={() => onDetails(item)}>Details<span className="sr"> for {item.name}</span></button>
+      <article className="row" data-planned="true" data-kind={item.kind || "none"} aria-label={`${item.name} (planned)`}>
+        <div className="row__id"><Icon name={KIND_ICON[item.kind] || "info"} /><div>
+          <h3>{item.name}</h3>
+          <p className="row__meta">{item.id} · {item.kind || "Item"} · wave {item.wave ?? "?"}</p>
+        </div></div>
+        <span className="pill">{rs.pill}</span>
+        <div className="row__next"><strong>{rs.next}</strong>{rs.why}</div>
+        <div className="row__acts">
+          <button type="button" className="btn" onClick={() => onDetails(item)}><Icon name="info" />Details<span className="sr"> for {item.name}</span></button>
         </div>
       </article>
     );
   }
+
+  const s = item.status;
   const place = item.where === "mock" ? "Mock" : "Installed";
   const label = `${item.name} (${place})`;
-  const inst = present ? "unknown" : installState(item, isUp(s.state));
-  // Started, and the app has not answered its health check yet: show Starting with a spinner instead of Down.
-  const waiting = !present && starting === "starting" && !isUp(s.state);
-  const stalled = !present && starting === "stalled" && !isUp(s.state);
+  const up = isUp(s.state);
+  const inst = present ? "unknown" : installState(item, up);
+  // Started, and the app has not answered its health check yet: show Starting with a spinner instead of Stopped.
+  const waiting = !present && starting === "starting" && !up;
+  const stalled = !present && starting === "stalled" && !up;
   const clone = inst === "not-installed" ? cloneCommand(item.repo) : null;
+  const href = item.proxyUrl || item.url;
+  const launcher = !present && startEnabled && item.where !== "mock";
+  const start = startAvailability(item, { startEnabled, busy, starting, install: inst });
+  const rs = rowState(item, { inst, waiting });
+  const copy = async (text, what) => setCopied((await tryCopy(text)) ? { what } : { blocked: true, text });
+
+  let main;
+  if (up) {
+    main = <a className="btn btn--primary" href={href} target="_blank" rel="noopener noreferrer" title={item.proxyUrl ? `Opens ${href} through the lab-proxy` : `Opens ${href}`}><Icon name="external" />Open demo<span className="sr"> {label} in a new tab</span></a>;
+  } else if (launcher && inst === "not-installed") {
+    main = <button type="button" className="btn btn--primary" disabled title={NOT_INSTALLED_HINT}><Icon name="play" />Setup needed<span className="sr"> for {label}</span></button>;
+  } else if (launcher) {
+    const title = !item.canStart ? start.reason : inst === "not-built" ? NOT_BUILT : start.reason || undefined;
+    main = <button type="button" className="btn btn--primary" aria-busy={activeAction === "start" || waiting || undefined} disabled={start.disabled} title={title} onClick={() => onAction(item.id, "start")}>{(activeAction === "start" || waiting) ? <span className="spin" aria-hidden="true" /> : <Icon name="play" />}Start demo<span className="sr"> {label}</span></button>;
+  } else {
+    main = <button type="button" className="btn" onClick={() => onDetails(item)}><Icon name="info" />Details<span className="sr"> for {label}</span></button>;
+  }
+
   return (
-    <article className="box" data-state={s.state} data-kind={item.kind || "none"} data-install={inst} aria-label={label}>
-      <h3>{item.name}</h3>
-      <span className="box__place">{place}{item.isNew && <span className="box__new" title={item.addedAt ? `Added ${item.addedAt}` : undefined}>New</span>}</span>
-      <StatusLight state={waiting ? "starting" : s.state} />
-      <VerifyBadge mark={item.verification} />
-      <p className="box__desc">{item.description}</p>
-      <TagPills item={item} tagInfo={tagInfo} picked={picked} onTag={onTag} />
-      <p className="box__meta">
-        {item.catalogId ?? "unlisted"} · {item.kind || "Item"}
-        {s.runtime ? ` · ${s.runtime}` : ""}
-      </p>
-      <p className="box__meta">
-        {s.lastChecked ? `Checked ${clock(s.lastChecked)}` : "Not checked"}
-        {s.latencyMs != null && s.state !== "down" ? ` · ${s.latencyMs} ms` : ""}
-      </p>
-      {waiting && <p className="box__install" role="status"><span className="spin" aria-hidden="true" />Starting: waiting for {item.name} to answer. The first start can take a few minutes.</p>}
-      {stalled && <p className="box__install">Started, but it is still not answering after 2 minutes. Check its container logs (docker compose logs).</p>}
-      {!waiting && !stalled && inst === "not-installed" && <p className="box__install"><span className="box__tag">Not installed</span> {NOT_INSTALLED_HINT}</p>}
-      {!waiting && !stalled && inst === "not-built" && <p className="box__install">{NOT_BUILT}.</p>}
-      {!waiting && !stalled && inst === "stopped" && <p className="box__install">Installed, not answering.</p>}
-      {error && <p className="box__error" role="alert" data-testid="card-error">{error}</p>}
-      {(item.pingProducts || []).length > 0 && <PingProducts products={item.pingProducts} live={item.status?.state !== "down"} />}
-      <div className="box__actions">
-        {!present && startEnabled && item.where !== "mock" && (() => {
-          const up = isUp(s.state);
-          const start = startAvailability(item, { startEnabled, busy, starting, install: inst });
-          const title = !item.canStart ? start.reason : up ? "Already running" : inst === "not-installed" ? NOT_INSTALLED_HINT : inst === "not-built" ? NOT_BUILT : start.reason;
-          return (
+    <article className="row" data-state={s.state} data-kind={item.kind || "none"} data-install={inst} aria-label={label}>
+      <div className="row__id"><Icon name={KIND_ICON[item.kind] || "info"} /><div>
+        <div className="row__title"><h3>{item.name}</h3>{item.isNew && <span className="row__new" title={item.addedAt ? `Added ${item.addedAt}` : undefined}>New</span>}<VerifyBadge mark={item.verification} /></div>
+        <p className="row__meta">{item.catalogId ?? "unlisted"} · {item.kind || "Item"} · {place}{s.runtime ? ` · ${s.runtime}` : ""}</p>
+        <p className="row__desc">{item.description}</p>
+      </div></div>
+      <span className="pill" data-tone={rs.tone || undefined}>{rs.pill}</span>
+      <div className="row__next"><strong>{rs.next}</strong>{rs.why}</div>
+      <div className="row__acts">
+        {main}
+        <Menu label="Actions" testId={`actions-${item.id}`} summaryLabel={`Actions for ${label}`}>
+          <MenuLabel>Actions for {item.name}</MenuLabel>
+          {launcher && inst === "not-installed" ? (
             <>
-              <button type="button" className={up ? undefined : "primary"} aria-busy={activeAction === "start" || waiting || undefined} disabled={start.disabled} title={title} onClick={() => onAction(item.id, "start")}>{(activeAction === "start" || waiting) && <span className="spin" aria-hidden="true" />}Start<span className="sr"> {label}</span></button>
-              <button type="button" aria-busy={activeAction === "stop" || undefined} disabled={busy || !item.canStart || !up} title={!item.canStart ? "No compose file is registered for this demo" : up ? `Stops only ${item.name}; the shelf keeps running` : "Not running"} onClick={() => onAction(item.id, "stop")}>{activeAction === "stop" && <span className="spin" aria-hidden="true" />}Stop<span className="sr"> {label}</span></button>
-              {item.repo && !up && <button type="button" className={up ? undefined : "primary"} aria-busy={activeAction === "deploy" || undefined} disabled={busy || waiting} title={inst === "not-installed" ? "Clones the repo, then starts the app" : "Updates the repo (fast-forward only), then starts the app"} onClick={() => onAction(item.id, "deploy")}>{activeAction === "deploy" && <span className="spin" aria-hidden="true" />}Deploy<span className="sr"> {label}</span></button>}
+              {item.repo && <MenuItem icon="download" title="Install and start" hint="Download the code from GitHub and start it in one step." disabled={busy || waiting} busy={activeAction === "deploy"} onClick={() => onAction(item.id, "deploy")} />}
+              {clone && <MenuItem icon="copy" title="Copy install command" hint="git clone, to download it yourself. Runs nothing." onClick={() => copy(clone, "the install command")} />}
+              {item.repo && <MenuLink icon="code" title="Read setup instructions" hint="Check its requirements on GitHub before installing." href={item.repo} />}
+              <MenuDivider />
+              {details("About this demo", "Purpose, requirements and current status.")}
             </>
-          );
-        })()}
-        {isUp(s.state) && (
-          <>
-            {/* Owner rule: users always get the lab-proxy domain, never a loopback URL.
-                Labs without a proxy route fall back to their direct URL. */}
-            <a className="box__open" href={item.proxyUrl || item.url} target="_blank" rel="noopener noreferrer" title={item.proxyUrl ? "Opens through the lab-proxy (local.ping-devops.com)" : undefined}>Open<span className="sr"> {label} in a new tab</span></a>
-            <span className="box__url mono" title="The URL Open goes to">{item.proxyUrl || item.url}</span>
-          </>
-        )}
-        {/* Rule 20 UX: read the source before deploying — the Repo link renders whenever a repo is registered, up or not. */}
-        {item.repo && <a className="box__open box__repo" href={item.repo} target="_blank" rel="noopener noreferrer" title="The app's source on GitHub">Repo<span className="sr"> {label} on GitHub</span></a>}
-        {clone && <CloneCopy name={label} command={clone} />}
-        {item.startCommand && <StartCopy item={item} label={label} onCopy={onCopy} />}
-        {!isUp(s.state) && item.url && <UrlCopy item={item} label={label} />}
-        <button type="button" onClick={() => onDetails(item)}>Details<span className="sr"> for {label}</span></button>
+          ) : (
+            <>
+              {details()}
+              {item.repo && <MenuLink icon="code" title="Source & documentation" hint="Open the demo's GitHub repository." href={item.repo} />}
+              {clone && <MenuItem icon="copy" title="Copy install command" hint="git clone, to download it yourself. Runs nothing." onClick={() => copy(clone, "the install command")} />}
+              <MenuDivider />
+              {launcher && item.repo && !up && <MenuItem icon="download" title="Update code, then start" hint="Get the latest code (fast-forward only), then start it." disabled={busy || waiting} busy={activeAction === "deploy"} onClick={() => onAction(item.id, "deploy")} />}
+              {item.startCommand && <MenuItem icon="copy" title="Copy start command" hint="For running this demo in a terminal yourself." onClick={async () => { const ok = await onCopy(item); setCopied(ok ? { what: "the start command" } : { blocked: true, text: item.startCommand }); }} />}
+              {href && <MenuItem icon="link" title="Copy demo link" hint={`Copy ${href} without opening it.`} onClick={() => copy(href, "the demo link")} />}
+              {launcher && up && (
+                <>
+                  <MenuDivider />
+                  <MenuItem icon="stop" danger title="Stop this demo" hint={item.canStart ? `Stops only ${item.name}. The shelf and other demos keep running.` : "No compose file is registered for this demo."} disabled={busy || !item.canStart} busy={activeAction === "stop"} onClick={() => onAction(item.id, "stop")} />
+                </>
+              )}
+            </>
+          )}
+        </Menu>
       </div>
+      {(waiting || stalled || error || copied || (item.pingProducts || []).length > 0 || inst === "not-built") && (
+        <div className="row__notes">
+          {waiting && <p className="row__msg" role="status"><span className="spin" aria-hidden="true" />Starting: waiting for {item.name} to answer. The first start can take a few minutes.</p>}
+          {stalled && <p className="row__msg row__msg--warn">Started, but it is still not answering after 2 minutes. Check its container logs (docker compose logs).</p>}
+          {!waiting && !stalled && inst === "not-built" && <p className="row__msg">{NOT_BUILT}.</p>}
+          {error && <p className="row__msg row__msg--bad" role="alert" data-testid="card-error">{error}</p>}
+          <CopyResult result={copied} />
+          {(item.pingProducts || []).length > 0 && <PingProducts products={item.pingProducts} live={s.state !== "down"} />}
+        </div>
+      )}
     </article>
   );
 }
@@ -233,6 +220,7 @@ export function Drawer({ item, present, onClose, closeRef, tagGroups = [] }) {
         {item.verification && item.verification.status !== "none" && (<><dt>Verification</dt><dd><VerifyBadge mark={item.verification} /></dd></>)}
         {s.reason && (<><dt>Reason reported</dt><dd>{s.reason}</dd></>)}
         {s.demo?.version && (<><dt>Version</dt><dd>{s.demo.version}</dd></>)}
+        {!item.planned && (<><dt>Last checked</dt><dd>{s.lastChecked ? clock(s.lastChecked) : "Not checked"}{s.latencyMs != null && s.state !== "down" ? ` · ${s.latencyMs} ms` : ""}{s.runtime ? ` · ${s.runtime}` : ""}</dd></>)}
         {!item.planned && (<><dt>URL</dt><dd className="mono">{item.proxyUrl || item.url}</dd></>)}
         {!item.planned && item.addedAt && (<><dt>Added to the shelf</dt><dd>{item.addedAt}</dd></>)}
         {!item.planned && item.repo && (<><dt>Repo</dt><dd className="mono">{item.repo}</dd></>)}

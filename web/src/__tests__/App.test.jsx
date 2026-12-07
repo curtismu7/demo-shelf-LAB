@@ -14,7 +14,22 @@ const shelf = (over = {}) => ({
   planned: [{ id: "A3", name: "Passwordless", kind: "Demo", group: "A", wave: 3, status: { state: "planned" } }],
   ...over,
 });
-const cardOf = (name) => within(screen.getByRole("heading", { name }).closest("article"));
+const rowEl = (name) => screen.getByRole("heading", { name }).closest("article");
+const cardOf = (name) => within(rowEl(name));
+// Menus are <details class="menu">: open one as a person would before choosing an item in it.
+const openMenu = (details) => { details.open = true; return within(details); };
+const menu = (testId) => openMenu(screen.getByTestId(testId));
+const actionsOf = (name) => openMenu(rowEl(name).querySelector("details.menu"));
+const stopItem = (name) => actionsOf(name).getByRole("button", { name: /^Stop this demo/ });
+// Details: from the row's Actions menu when it has one, else the row's own Details button (planned rows).
+const openDetails = (name) => {
+  const m = rowEl(name).querySelector("details.menu");
+  fireEvent.click(m ? openMenu(m).getByRole("button", { name: /^(Details & troubleshooting|About this demo)/ }) : cardOf(name).getByRole("button", { name: /^Details/ }));
+};
+const presentOn = () => fireEvent.click(menu("settings").getByRole("checkbox", { name: /Presentation view/ }));
+const side = () => within(screen.getByRole("navigation", { name: "Summary by status" }));
+const showBtn = (label) => side().getByText(label).closest("button");
+const liveRegion = () => document.querySelector('[aria-live="polite"]');
 const INFO = { source: "mock", realAvailable: false, realReason: "The shelf is a launcher: it has no live mode. It starts, stops and health-checks the other demos, and each of those has its own Mock/Real toggle." };
 const mockFetch = (body) => { const f = vi.fn(async (url, init = {}) => {
   if (String(url) === "/api/info") return { ok: true, json: async () => INFO };
@@ -58,71 +73,70 @@ describe("shelf page", () => {
     expect(screen.getByRole("heading", { name: "On your shelf" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Planned · A · Identity/ })).toBeInTheDocument();
     const a = screen.getByText("Demo A").closest("article");
-    expect(within(a).getByText("Ready")).toBeInTheDocument();
-    expect(within(screen.getByText("Demo B").closest("article")).getByText("Down")).toBeInTheDocument();
+    expect(within(a).getByText("Ready to open")).toBeInTheDocument();
+    expect(within(screen.getByText("Demo B").closest("article")).getByText("Stopped")).toBeInTheDocument();
     expect(within(screen.getByText("Demo C").closest("article")).getByText("Up (no health contract)")).toBeInTheDocument();
     expect(within(screen.getByText("Passwordless").closest("article")).getByText("Planned")).toBeInTheDocument();
     expect(screen.getByText(/wave 3/)).toBeInTheDocument();
   });
-  it("shows summary counts and Open only when the demo is up", async () => {
+  it("shows summary counts in the sidebar and Open demo only when the demo is up", async () => {
     mockFetch(shelf());
     render(<App />);
     await screen.findByText("Demo A");
-    const sum = screen.getByRole("region", { name: "Summary by status" });
-    expect(within(sum).getByText("Running").closest("button")).toHaveTextContent("2"); // Demo A (ready) + Demo C (up, no contract)
-    expect(within(sum).queryByText("Deployed")).toBeNull(); // no separate Deployed chip: Running + Offline + Not deployed add up to All
-    expect(within(sum).getByText("Offline").closest("button")).toHaveTextContent("1"); // Demo B (down)
-    expect(within(sum).getByText("Not deployed").closest("button")).toHaveTextContent("1"); // Passwordless (planned)
-    expect(within(sum).queryByText("New")).toBeNull(); // "New" is only the recently-added badge
-    expect(within(screen.getByText("Demo A").closest("article")).getByRole("link", { name: /Open/ })).toHaveAttribute("target", "_blank");
-    expect(within(screen.getByText("Demo B").closest("article")).queryByRole("link")).toBeNull();
+    expect(showBtn("All demos")).toHaveTextContent("4");
+    expect(showBtn("Ready to open")).toHaveTextContent("2"); // Demo A (ready) + Demo C (up, no contract)
+    expect(side().queryByText("Deployed")).toBeNull(); // no separate Deployed entry: Ready + Stopped + Not deployed add up to All
+    expect(showBtn("Stopped")).toHaveTextContent("1"); // Demo B (down)
+    expect(showBtn("Not deployed")).toHaveTextContent("1"); // Passwordless (planned)
+    expect(side().queryByText("New")).toBeNull(); // "New" is only the recently-added badge
+    expect(within(screen.getByText("Demo A").closest("article")).getByRole("link", { name: /^Open demo/ })).toHaveAttribute("target", "_blank");
+    expect(within(screen.getByText("Demo B").closest("article")).queryByRole("link", { name: /^Open demo/ })).toBeNull();
   });
-  it("shows the app URL next to Open so the user knows where it goes", async () => {
+  it("names the app URL on Open demo and in Copy demo link, so the user knows where it goes", async () => {
     mockFetch(shelf());
     render(<App />);
     await screen.findByText("Demo A");
-    const a = screen.getByText("Demo A").closest("article");
-    expect(within(a).getByText("http://localhost:4500")).toBeInTheDocument();
+    const open = cardOf("Demo A").getByRole("link", { name: /^Open demo/ });
+    expect(open).toHaveAttribute("href", "http://localhost:4500");
+    expect(open).toHaveAttribute("title", "Opens http://localhost:4500");
+    expect(actionsOf("Demo A").getByRole("button", { name: /^Copy demo link/ })).toHaveTextContent("Copy http://localhost:4500 without opening it.");
   });
   it("Details shows the repo URL when the registry has one, and nothing extra when it does not", async () => {
     mockFetch(shelf({ demos: [{ ...shelf().demos[0], repo: "https://github.com/curtismu7/id-jag-standalone-LAB" }, ...shelf().demos.slice(1)] }));
     render(<App />);
     await screen.findByText("Demo A");
-    fireEvent.click(within(screen.getByText("Demo A").closest("article")).getByRole("button", { name: /Details/ }));
+    openDetails("Demo A");
     const drawer = screen.getByRole("dialog", { name: "Demo A details" });
     expect(within(drawer).getByText("Repo")).toBeInTheDocument();
     expect(within(drawer).getByText("https://github.com/curtismu7/id-jag-standalone-LAB")).toBeInTheDocument();
     fireEvent.click(within(drawer).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(within(screen.getByText("Demo B").closest("article")).getByRole("button", { name: /Details/ }));
+    openDetails("Demo B");
     const drawerB = screen.getByRole("dialog", { name: "Demo B details" });
     expect(within(drawerB).queryByText("Repo")).toBeNull();
   });
-  it("offers a Repo link on the card for demos with a repo; the link opens the repo URL", async () => {
+  it("offers Source & documentation in the Actions menu for demos with a repo; the link opens the repo URL", async () => {
     mockFetch(shelf({ startEnabled: true, demos: [{ ...shelf().demos[1], canStart: true, composeFile: "/x/c.yml", repo: "https://github.com/curtismu7/agent-kill-switch-LAB" }, ...shelf().demos.filter((d) => d.id !== "b")] }));
     render(<App />);
     await screen.findByText("Demo B");
-    const b = screen.getByText("Demo B").closest("article");
-    if (within(b).queryByRole("link", { name: /on GitHub/ }) === null) console.log('DEBUG card html:', b.innerHTML.slice(0, 600));
-    const repo = within(b).getByRole("link", { name: /Repo Demo B \(Installed\) on GitHub/ });
+    const repo = actionsOf("Demo B").getByRole("link", { name: /^Source & documentation/ });
     expect(repo).toHaveAttribute("href", "https://github.com/curtismu7/agent-kill-switch-LAB");
     expect(repo).toHaveAttribute("target", "_blank");
-    // repo-less demo a: no Repo link on the card
-    expect(within(screen.getByText("Demo A").closest("article")).queryByRole("link", { name: /on GitHub/ })).toBeNull();
+    // repo-less demo a: no source link in its menu
+    expect(actionsOf("Demo A").queryByRole("link", { name: /^Source & documentation/ })).toBeNull();
   });
-  it("offers Deploy when the app is not running and a repo is registered; not when running or repo-less", async () => {
+  it("offers Update code, then start when the app is not running and a repo is registered; not when running or repo-less", async () => {
     mockFetch(shelf({ startEnabled: true, demos: [{ ...shelf().demos[1], canStart: true, composeFile: "/x/c.yml", repo: "https://github.com/curtismu7/agent-kill-switch-LAB" }, ...shelf().demos.filter((d) => d.id !== "b")] }));
     render(<App />);
     await screen.findByText("Demo B");
-    const b = screen.getByText("Demo B").closest("article");
-    expect(within(b).getByRole("button", { name: /Deploy/ })).toBeInTheDocument();
-    // running demo a: no Deploy
-    expect(within(screen.getByText("Demo A").closest("article")).queryByRole("button", { name: /Deploy/ })).toBeNull();
-    fireEvent.click(within(b).getByRole("button", { name: /Deploy/ }));
+    const deploy = actionsOf("Demo B").getByRole("button", { name: /^Update code, then start/ });
+    // running demo a: no deploy item
+    expect(actionsOf("Demo A").queryByRole("button", { name: /^Update code, then start/ })).toBeNull();
+    fireEvent.click(deploy);
     await waitFor(() => expect(document.querySelector(".note")).not.toBeNull());
     expect(document.querySelector(".note").textContent).toMatch(/deploy done/i);
   });
-  it("filters by text and shows the status summary chips", async () => {
+  it("filters by text and shows the status summary in the sidebar", async () => {
     mockFetch(shelf());
     render(<App />);
     await screen.findByText("Demo A");
@@ -132,24 +146,25 @@ describe("shelf page", () => {
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "" } });
     expect(screen.getByLabelText("Summary by status")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "zzz" } });
-    expect(screen.getByText("Nothing matches these filters.")).toBeInTheDocument();
+    expect(screen.getByText(/^No demos match these filters\./)).toBeInTheDocument();
   });
-  it("filters by where it runs and tags each card", async () => {
+  it("filters by where it runs and names each row's place", async () => {
     const base = shelf();
     const mock = { ...base.demos[0], id: "a-mock", where: "mock", url: "https://demos.example.com", startCommand: null, canStart: false };
     mockFetch({ ...base, demos: [{ ...base.demos[0], where: "installed" }, mock, { ...base.demos[1], where: "installed" }] });
     render(<App />);
     await screen.findByText("Demo B");
-    const group = screen.getByRole("group", { name: "Where it runs" });
-    expect(within(group).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
-    const cards = screen.getAllByText("Demo A").map((e) => e.closest("article"));
-    expect(cards.map((c) => within(c).getByText(/^(Installed|Mock)$/).textContent)).toEqual(["Installed", "Mock"]);
-    expect(within(cards[1]).getByRole("link", { name: /Open/ })).toHaveAttribute("href", "https://demos.example.com");
-    fireEvent.click(within(group).getByRole("button", { name: "Mock" }));
+    const where = screen.getByTestId("where");
+    expect(where).toHaveValue("all");
+    const rows = screen.getAllByRole("article", { name: /^Demo A \(/ });
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Demo A (Installed)", "Demo A (Mock)"]);
+    expect(rows[1].querySelector(".row__meta")).toHaveTextContent("Mock");
+    expect(within(rows[1]).getByRole("link", { name: /^Open demo/ })).toHaveAttribute("href", "https://demos.example.com");
+    fireEvent.change(where, { target: { value: "mock" } });
     expect(screen.getAllByText("Demo A")).toHaveLength(1);
     expect(screen.queryByText("Demo B")).toBeNull();
     expect(screen.queryByText("Passwordless")).toBeNull();
-    fireEvent.click(within(group).getByRole("button", { name: "Installed" }));
+    fireEvent.change(where, { target: { value: "installed" } });
     expect(screen.getAllByText("Demo A")).toHaveLength(1);
     expect(screen.getByText("Demo B")).toBeInTheDocument();
   });
@@ -159,42 +174,42 @@ describe("shelf page", () => {
     mockFetch({ ...base, demos: [{ ...base.demos[0], where: "installed" }, mock] });
     render(<App />);
     await screen.findAllByText("Demo A");
-    expect(screen.getByRole("link", { name: "Open Demo A (Installed) in a new tab" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Demo A (Mock) in a new tab" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open demo Demo A (Installed) in a new tab" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open demo Demo A (Mock) in a new tab" })).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Demo A (Mock)" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Actions for Demo A (Mock)")).toBeInTheDocument();
   });
   it("says so when there are no mock copies", async () => {
     mockFetch(shelf());
     render(<App />);
     await screen.findByText("Demo A");
-    fireEvent.click(screen.getAllByRole("button", { name: "Mock" }).find((b) => b.className.includes("chip")));
+    fireEvent.change(screen.getByTestId("where"), { target: { value: "mock" } });
     expect(screen.getByText("No mock copies yet.")).toBeInTheDocument();
   });
-  it("shows both Start and Stop on every installed card, enabling only the one that applies", async () => {
+  it("an up row offers Open demo and Stop this demo; a stopped row offers Start demo and no Stop", async () => {
     const body = shelf({ startEnabled: true, agent: "up" });
     body.demos[1].canStart = true;
     mockFetch(body);
     render(<App />);
     await screen.findByRole("heading", { name: "Demo A" });
-    const up = cardOf("Demo A");
-    expect(up.getByRole("button", { name: /^Stop (?!all)/ })).toBeEnabled();
-    expect(up.getByRole("button", { name: /^Stop (?!all)/ })).toHaveAttribute("title", "Stops only Demo A; the shelf keeps running");
-    expect(up.getByRole("button", { name: /^Start/ })).toBeDisabled();
-    expect(up.getByRole("button", { name: /^Start/ })).toHaveAttribute("title", "Already running");
+    expect(stopItem("Demo A")).toBeEnabled();
+    expect(stopItem("Demo A")).toHaveTextContent("Stops only Demo A. The shelf and other demos keep running.");
+    expect(cardOf("Demo A").getByRole("link", { name: /^Open demo/ })).toBeInTheDocument();
+    expect(cardOf("Demo A").queryByRole("button", { name: /^Start demo/ })).toBeNull(); // already running: open it, do not start it again
     const down = cardOf("Demo B");
-    expect(down.getByRole("button", { name: /^Start/ })).toBeEnabled();
-    expect(down.getByRole("button", { name: /^Stop (?!all)/ })).toBeDisabled();
-    expect(down.getByRole("button", { name: /^Stop (?!all)/ })).toHaveAttribute("title", "Not running");
+    expect(down.getByRole("button", { name: /^Start demo/ })).toBeEnabled();
+    expect(actionsOf("Demo B").queryByRole("button", { name: /^Stop this demo/ })).toBeNull(); // not running: nothing to stop
   });
-  it("disables both, saying why, when the demo has no compose file", async () => {
+  it("disables Start and Stop, saying why, when the demo has no compose file", async () => {
     mockFetch(shelf({ startEnabled: true, agent: "up" }));
     render(<App />);
     await screen.findByRole("heading", { name: "Demo C" });
-    const c = cardOf("Demo C");
-    for (const name of [/^Start/, /^Stop/]) {
-      expect(c.getByRole("button", { name })).toBeDisabled();
-      expect(c.getByRole("button", { name })).toHaveAttribute("title", "No compose file is registered for this demo");
-    }
+    // Demo C is up: its Stop is disabled and the item's hint says why.
+    expect(stopItem("Demo C")).toBeDisabled();
+    expect(stopItem("Demo C")).toHaveTextContent("No compose file is registered for this demo.");
+    // Demo B is down: its Start is disabled with the same reason as the tooltip.
+    expect(cardOf("Demo B").getByRole("button", { name: /^Start demo/ })).toBeDisabled();
+    expect(cardOf("Demo B").getByRole("button", { name: /^Start demo/ })).toHaveAttribute("title", "No compose file is registered for this demo");
   });
   it("Stop sends one request, for that demo only", async () => {
     const body = shelf({ startEnabled: true, agent: "up" });
@@ -203,24 +218,24 @@ describe("shelf page", () => {
     vi.stubGlobal("fetch", f);
     render(<App />);
     await screen.findByRole("heading", { name: "Demo A" });
-    fireEvent.click(cardOf("Demo A").getByRole("button", { name: /^Stop (?!all)/ }));
+    fireEvent.click(stopItem("Demo A"));
     expect(await screen.findByText("a: stop done")).toBeInTheDocument();
     const posts = f.mock.calls.filter(([url, init]) => init?.method === "POST" && url.startsWith("/api/demos/")).map(([url]) => url);
     expect(posts).toEqual(["/api/demos/a/stop"]); // the follow-up /api/shelf/refresh is the page reloading, not another demo
   });
-  it("Stop all, keep shared stops every running demo (ready, needs-setup, up-no-contract), not the offline ones, and leaves the shared services", async () => {
+  it("Group actions: Stop demos, keep shared services stops every running demo (ready, needs-setup, up-no-contract), not the offline ones, and leaves the shared services", async () => {
     const f = stopAllFixture();
     render(<App />);
     await screen.findByRole("heading", { name: "Demo A" });
-    fireEvent.click(screen.getByRole("button", { name: "Stop all, keep shared" }));
+    fireEvent.click(menu("group-actions").getByRole("button", { name: /^Stop demos, keep shared services/ }));
     await screen.findByText(/Stop all: all 3 demos stopped.*Shared services were left running/);
     expect(stopPosts(f)).toEqual(["/api/demos/a/stop", "/api/demos/c/stop", "/api/demos/d/stop"]);
   });
-  it("Stop all + shared services stops the same demos, then the shared services", async () => {
+  it("Group actions: Stop demos and shared services stops the same demos, then the shared services", async () => {
     const f = stopAllFixture();
     render(<App />);
     await screen.findByRole("heading", { name: "Demo A" });
-    fireEvent.click(screen.getByRole("button", { name: "Stop all + shared services" }));
+    fireEvent.click(menu("group-actions").getByRole("button", { name: /^Stop demos and shared services/ }));
     await screen.findByText(/Shared services stopped too/);
     expect(stopPosts(f)).toEqual(["/api/demos/a/stop", "/api/demos/c/stop", "/api/demos/d/stop", "/api/shared/stop"]);
   });
@@ -229,25 +244,28 @@ describe("shelf page", () => {
     vi.stubGlobal("fetch", vi.fn(async (url, init) => (init?.method === "POST" ? { ok: false, json: async () => ({ error: "is-the-shelf" }) } : { ok: true, json: async () => body })));
     render(<App />);
     await screen.findByRole("heading", { name: "Demo A" });
-    fireEvent.click(cardOf("Demo A").getByRole("button", { name: /^Stop (?!all)/ }));
+    fireEvent.click(stopItem("Demo A"));
     expect(await cardOf("Demo A").findByText(/that entry is the shelf itself/)).toBeInTheDocument();
   });
-  it("hides Start and Stop unless the server enables them, on mock cards, and in Present mode", async () => {
+  it("hides Start, Stop and Update unless the server enables them, on mock rows, and in Presentation view", async () => {
+    // Text queries, so an item inside a closed Actions menu counts too.
+    const startStop = (within_ = screen) => within_.queryAllByText(/^(Start demo|Stop this demo|Update code, then start|Install and start)$/);
     mockFetch(shelf());
     const { unmount } = render(<App />);
     await screen.findByText("Demo A");
-    expect(screen.queryByRole("button", { name: /^(Start|Stop) (?!all)/ })).toBeNull();
+    expect(startStop()).toEqual([]);
     unmount();
     const body = shelf({ startEnabled: true, agent: "up" });
     body.demos.push({ id: "m", name: "Demo M", where: "mock", kind: "Demo", group: "C", wave: 0, description: "hosted copy", url: "https://m.example", canStart: false, status: st("ready") });
     mockFetch(body);
     render(<App />);
     await screen.findByRole("heading", { name: "Demo M" });
-    expect(cardOf("Demo M").queryByRole("button", { name: /^(Start|Stop) (?!all)/ })).toBeNull();
-    expect(cardOf("Demo A").getByRole("button", { name: /^Stop (?!all)/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Present" }));
+    expect(startStop(cardOf("Demo M"))).toEqual([]);
+    expect(stopItem("Demo A")).toBeInTheDocument();
+    presentOn();
     expect(document.documentElement.dataset.present).toBe("1");
-    expect(screen.queryByRole("button", { name: /^(Start|Stop) (?!all)/ })).toBeNull();
+    expect(startStop()).toEqual([]);
+    expect(screen.queryByTestId("group-actions")).toBeNull(); // Group actions are owner tools too
   });
   it("warns when the start agent is down and disables Start", async () => {
     const body = shelf({ startEnabled: true, agent: "down" });
@@ -284,7 +302,7 @@ describe("shelf page", () => {
     mockFetch(body);
     render(<App />);
     await screen.findByText(/start agent is not running/);
-    fireEvent.click(screen.getByRole("button", { name: "Present" }));
+    presentOn();
     expect(screen.queryByText(/start agent is not running/)).toBeNull();
   });
   it.each([
@@ -306,31 +324,33 @@ describe("shelf page", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<App />);
     await screen.findByText("Demo A");
-    expect(screen.getAllByRole("button", { name: /Copy start command/ })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: /Copy start command/ }));
+    expect(screen.queryAllByText("Copy start command")).toHaveLength(1); // only Demo A registers a start command
+    fireEvent.click(actionsOf("Demo A").getByRole("button", { name: /^Copy start command/ }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("docker compose -f /x/c.yml up -d"));
-    await waitFor(() => expect(screen.getAllByRole("status").map((n) => n.textContent).join("|")).toContain("Copied the start command for Demo A"));
-    expect(within(screen.getByText("Demo A").closest("article")).getByText("\u2713 Copied")).toBeInTheDocument(); // visible, not only announced
+    await waitFor(() => expect(liveRegion()).toHaveTextContent("Copied the start command for Demo A"));
+    expect(await cardOf("Demo A").findByText("Copied the start command")).toHaveAttribute("role", "status"); // visible, not only announced
   });
-  it("opens a details drawer with the fix hint, hiding the registry path in Present mode", async () => {
+  it("opens a details drawer with the fix hint, hiding the registry path in Presentation view", async () => {
     mockFetch(shelf());
     render(<App />);
     await screen.findByText("Demo A");
-    fireEvent.click(within(screen.getByText("Demo B").closest("article")).getByRole("button", { name: /Details/ }));
+    openDetails("Demo B");
     const d = screen.getByRole("dialog", { name: "Demo B details" });
     expect(within(d).getByText(/Nothing answered/)).toBeInTheDocument();
     expect(within(d).getByText("http://localhost:4501")).toBeInTheDocument();
     fireEvent.keyDown(d, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Present" }));
-    fireEvent.click(within(screen.getByRole("heading", { name: "Demo A" }).closest("article")).getByRole("button", { name: /Details/ }));
+    presentOn();
+    openDetails("Demo A");
+    expect(screen.getByRole("dialog", { name: "Demo A details" })).toBeInTheDocument();
     expect(screen.queryByText("/x/c.yml")).toBeNull();
   });
   it("returns focus to the opener when the drawer closes", async () => {
     mockFetch(shelf());
     render(<App />);
     await screen.findByText("Demo A");
-    const opener = within(screen.getByText("Demo B").closest("article")).getByRole("button", { name: /Details/ });
+    // Demo B is down and the launcher is off, so its main button is Details.
+    const opener = cardOf("Demo B").getByRole("button", { name: /^Details for Demo B/ });
     opener.focus();
     fireEvent.click(opener);
     const d = screen.getByRole("dialog", { name: "Demo B details" });
@@ -339,6 +359,19 @@ describe("shelf page", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
+  it("returns focus to the Actions button, not the closed menu's item, when Details opened from Actions closes", async () => {
+    mockFetch(shelf());
+    render(<App />);
+    await screen.findByText("Demo A");
+    const details = rowEl("Demo A").querySelector("details.menu");
+    const item = actionsOf("Demo A").getByRole("button", { name: /^Details & troubleshooting/ });
+    item.focus();
+    fireEvent.click(item);
+    expect(details.open).toBe(false);
+    const d = screen.getByRole("dialog", { name: "Demo A details" });
+    fireEvent.click(within(d).getByRole("button", { name: "Close" }));
+    expect(document.activeElement).toBe(details.querySelector("summary"));
+  });
   it("opens a Help drawer that lists the ways to start, closes on Escape and returns focus to Help", async () => {
     mockFetch(shelf());
     render(<App />);
@@ -346,7 +379,7 @@ describe("shelf page", () => {
     const helpBtn = screen.getByRole("button", { name: "Help" });
     fireEvent.click(helpBtn);
     const d = screen.getByRole("dialog", { name: "How to start a demo" });
-    expect(within(d).getByText("Restore last set")).toBeInTheDocument();
+    expect(within(d).getByText("Bring back what was running")).toBeInTheDocument();
     expect(within(d).getByText("scripts/setup.sh --start-top=10")).toBeInTheDocument();
     expect(within(d).getByText("npm run agent")).toBeInTheDocument();
     expect(within(d).getByRole("button", { name: "Close" })).toHaveFocus();
@@ -359,7 +392,7 @@ describe("shelf page", () => {
     render(<App />);
     await screen.findByText("Demo A");
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    fireEvent.click(within(screen.getByText("Demo B").closest("article")).getByRole("button", { name: /Details/ }));
+    openDetails("Demo B");
     expect(screen.queryByRole("dialog", { name: "How to start a demo" })).toBeNull();
     expect(screen.getByRole("dialog", { name: "Demo B details" })).toBeInTheDocument();
   });
@@ -399,11 +432,11 @@ describe("shelf page", () => {
     await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
     expect(f.mock.calls.length).toBe(base + 2);
   });
-  it("manual Refresh posts to the refresh endpoint", async () => {
+  it("Group actions: Refresh status posts to the refresh endpoint", async () => {
     const f = mockFetch(shelf());
     render(<App />);
     await screen.findByText("Demo A");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    fireEvent.click(menu("group-actions").getByRole("button", { name: /^Refresh status/ }));
     await waitFor(() => expect(f).toHaveBeenCalledWith("/api/shelf/refresh", { method: "POST" }));
   });
   it("announces status changes in a live region", async () => {
@@ -415,7 +448,8 @@ describe("shelf page", () => {
     next.demos[0].status = st("broken");
     f.mockImplementation(async () => ({ ok: true, json: async () => next }));
     await act(async () => { vi.advanceTimersByTime(30000); });
-    expect(screen.getByRole("status")).toHaveTextContent("Demo A is now Broken");
+    expect(liveRegion()).toHaveTextContent("Demo A is now Broken");
+    expect(liveRegion()).toHaveAttribute("role", "status");
   });
   it("shows a banner, keeping the last state, when the server cannot be reached", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
@@ -445,7 +479,7 @@ describe("shelf page", () => {
     };
     const press = async () => { fireEvent.click(within(screen.getByText("Demo B").closest("article")).getByRole("button", { name: /^Start/ })); await act(async () => {}); };
 
-    it("shows Starting with a spinner, not Down, and flips to Ready when the health check answers", async () => {
+    it("shows Starting with a spinner, not Stopped, and flips to Ready to open when the health check answers", async () => {
       vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
       startFetch(2);
       render(<App />);
@@ -453,16 +487,17 @@ describe("shelf page", () => {
       await press();
       const b = () => within(screen.getByText("Demo B").closest("article"));
       expect(b().getByText("Starting")).toBeInTheDocument();
-      expect(b().queryByText("Down")).toBeNull();
-      expect(b().getByRole("button", { name: /^Start/ })).toBeDisabled();
-      expect(b().getByRole("button", { name: /^Start/ }).querySelector(".spin")).not.toBeNull();
+      expect(b().queryByText("Stopped")).toBeNull();
+      expect(b().getByRole("button", { name: /^Start demo/ })).toBeDisabled();
+      expect(b().getByRole("button", { name: /^Start demo/ }).querySelector(".spin")).not.toBeNull();
       expect(b().getByText(/waiting for Demo B to answer/)).toBeInTheDocument();
       await act(async () => { vi.advanceTimersByTime(2500); });
       expect(b().getByText("Starting")).toBeInTheDocument(); // still not answering after one look
       await act(async () => { vi.advanceTimersByTime(5000); });
-      expect(b().getByText("Ready")).toBeInTheDocument();
+      expect(b().getByText("Ready to open")).toBeInTheDocument();
       expect(b().queryByText(/waiting for Demo B/)).toBeNull();
-      expect(b().getByRole("button", { name: /^Start/ }).querySelector(".spin")).toBeNull();
+      expect(b().getByRole("link", { name: /^Open demo/ })).toBeInTheDocument(); // the main button is now Open demo
+      expect(screen.getByText("Demo B").closest("article").querySelector(".spin")).toBeNull();
       expect(document.querySelector(".note").textContent).toMatch(/Demo B: ready/);
     });
     it("gives up after 2 minutes: the spinner stops and the card says it started but is not answering", async () => {
@@ -476,10 +511,10 @@ describe("shelf page", () => {
       await act(async () => { vi.advanceTimersByTime(5000); });
       const b = within(screen.getByText("Demo B").closest("article"));
       expect(b.queryByText("Starting")).toBeNull();
-      expect(b.getByText("Down")).toBeInTheDocument();
+      expect(b.getByText("Stopped")).toBeInTheDocument();
       expect(b.getByText(/still not answering after 2 minutes/)).toBeInTheDocument();
-      expect(b.getByRole("button", { name: /^Start/ }).querySelector(".spin")).toBeNull();
-      expect(b.getByRole("button", { name: /^Start/ })).toBeEnabled(); // the user can try again
+      expect(b.getByRole("button", { name: /^Start demo/ }).querySelector(".spin")).toBeNull();
+      expect(b.getByRole("button", { name: /^Start demo/ })).toBeEnabled(); // the user can try again
     });
   });
   describe("the running limit", () => {
@@ -525,7 +560,9 @@ describe("shelf page", () => {
       replies({ [`/api/demos/b/${action}`]: () => [409, { ok: false, error: "too-many-running:13:10", output: MSG }] });
       render(<App />);
       await screen.findByText("Demo B");
-      fireEvent.click(cardOf("Demo B").getByRole("button", { name: new RegExp(`^${action}`, "i") }));
+      fireEvent.click(action === "start"
+        ? cardOf("Demo B").getByRole("button", { name: /^Start demo/ })
+        : actionsOf("Demo B").getByRole("button", { name: /^Update code, then start/ }));
       const alert = await cardOf("Demo B").findByRole("alert");
       expect(alert).toHaveTextContent(`${action[0].toUpperCase()}${action.slice(1)} did not run: ${MSG}`);
       expect(cardOf("Demo A").queryByRole("alert")).toBeNull(); // only on the card that was pressed
@@ -565,7 +602,7 @@ describe("shelf page", () => {
       mockFetch(shelfB({ runningLimit: { running: 13, max: 10 } }));
       const { unmount } = render(<App />);
       await screen.findByText("Demo B");
-      expect(screen.getByTestId("running-limit")).toHaveTextContent("13 running · limit 10");
+      expect(screen.getByTestId("running-limit")).toHaveTextContent("13 of 10 running");
       expect(screen.getByTestId("running-limit")).toHaveAttribute("data-state", "full");
       unmount();
       mockFetch(shelfB({ runningLimit: { running: null, max: 7 } }));
@@ -630,52 +667,73 @@ const tagShelf = () => shelf({
   ],
 });
 const names = () => screen.queryAllByRole("heading", { level: 3 }).map((h) => h.textContent).sort();
-const openTags = () => { if (!screen.queryByRole("region", { name: "Filter by tag" })) fireEvent.click(screen.getByRole("button", { name: "Filter by tag" })); };
-const chip = (label) => { openTags(); return within(screen.getByRole("region", { name: "Filter by tag" })).getByRole("button", { name: new RegExp(`^${label}`) }); }; // the card pills have the same names
+// Ping products is a select in the sidebar; every other tag group is a group of checkboxes in the Tags menu.
+const product = () => screen.getByLabelText("Ping product");
+const pickProduct = (label) => {
+  const opt = within(product()).getByRole("option", { name: label });
+  fireEvent.change(product(), { target: { value: opt.value } });
+};
+const productOption = (label) => within(product()).getByRole("option", { name: label });
+const openTags = () => menu("tags");
+const chip = (label) => openTags().getByRole("checkbox", { name: new RegExp(`^${label}`) });
+const count = (label) => chip(label).closest("label").querySelector(".side__n").textContent;
 
 describe("tags", () => {
 
-  it("shows each tag group with a count on every chip", async () => {
+  it("shows the product select and each other tag group with a count on every checkbox", async () => {
     mockFetch(tagShelf());
     render(<App />);
     await screen.findByText("Demo A");
-    openTags();
-    for (const g of ["Ping products", "Simulated or real", "Standards and protocols"]) expect(screen.getByRole("group", { name: g })).toBeInTheDocument();
-    expect(chip("PingFederate")).toHaveTextContent("2");
-    expect(chip("Simulated")).toHaveTextContent("3");
-    expect(chip("Real")).toHaveTextContent("2");
+    expect(within(product()).getAllByRole("option").map((o) => o.textContent)).toEqual(["All products", "PingFederate", "PingOne"]);
+    const tags = openTags();
+    for (const g of ["Simulated or real", "Standards and protocols"]) expect(tags.getByRole("group", { name: g })).toBeInTheDocument();
+    expect(tags.queryByRole("group", { name: "Ping products" })).toBeNull(); // products are the select above, not a second control
+    expect(count("Simulated")).toBe("3");
+    expect(count("Real")).toBe("2");
+    expect(count("MCP")).toBe("2");
     expect(screen.getByText("5 of 5 shown")).toBeInTheDocument(); // 4 registered + 1 planned
   });
 
-  it("one tag filters the cards, and an untagged planned idea drops out", async () => {
+  it("one product filters the rows, and an untagged planned idea drops out", async () => {
     mockFetch(tagShelf());
     render(<App />);
     await screen.findByText("Demo A");
-    fireEvent.click(chip("PingFederate"));
+    pickProduct("PingFederate");
     expect(names()).toEqual(["Demo A", "Demo C"]);
-    expect(chip("PingFederate")).toHaveAttribute("aria-pressed", "true");
+    expect(product()).toHaveValue("pf");
     expect(screen.getByText("2 of 5 shown")).toBeInTheDocument();
+    pickProduct("All products");
+    expect(names()).toEqual(["Demo A", "Demo B", "Demo C", "Demo D", "Passwordless"]);
   });
 
-  it("a tagged planned idea shows pills, is filtered by them, and drops out when a mode tag is picked", async () => {
+  it("a tagged planned idea is filtered by its tags, and drops out when a mode tag is picked", async () => {
     const body = tagShelf();
     body.planned = [{ id: "A3", name: "Passwordless", kind: "Demo", group: "A", wave: 3, tags: ["p1", "mcp"], status: { state: "planned" } }];
     mockFetch(body);
     render(<App />);
     await screen.findByText("Demo A");
-    const card = screen.getByRole("article", { name: "Passwordless (planned)" });
-    expect(within(card).getByRole("button", { name: "PingOne" })).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Passwordless (planned)" })).toBeInTheDocument();
     fireEvent.click(chip("MCP"));
     expect(names()).toEqual(["Demo C", "Demo D", "Passwordless"]);
     fireEvent.click(chip("Real"));
     expect(names()).toEqual(["Demo D"]);
   });
 
-  it("OR inside a group: two products show the union", async () => {
+  it("OR inside a group: two standards show the union", async () => {
     mockFetch(tagShelf());
     render(<App />);
     await screen.findByText("Demo A");
-    fireEvent.click(chip("PingFederate")); fireEvent.click(chip("PingOne"));
+    fireEvent.click(chip("OpenID Connect"));
+    expect(names()).toEqual(["Demo A", "Demo B"]);
+    fireEvent.click(chip("MCP"));
+    expect(names()).toEqual(["Demo A", "Demo B", "Demo C", "Demo D"]);
+  });
+
+  it("OR inside the product group still holds for a shared ?tags=pf,p1 address", async () => {
+    window.history.replaceState(null, "", "/?tags=pf,p1");
+    mockFetch(tagShelf());
+    render(<App />);
+    await screen.findByText("Demo A");
     expect(names()).toEqual(["Demo A", "Demo B", "Demo C", "Demo D"]);
   });
 
@@ -683,7 +741,7 @@ describe("tags", () => {
     mockFetch(tagShelf());
     render(<App />);
     await screen.findByText("Demo A");
-    fireEvent.click(chip("PingFederate")); fireEvent.click(chip("Real"));
+    pickProduct("PingFederate"); fireEvent.click(chip("Real"));
     expect(names()).toEqual(["Demo A"]);
   });
 
@@ -692,20 +750,21 @@ describe("tags", () => {
     render(<App />);
     await screen.findByText("Demo A");
     fireEvent.click(chip("MCP"));
-    expect(chip("Simulated")).toHaveTextContent("1"); // Demo C
-    expect(chip("Real")).toHaveTextContent("1"); // Demo D
-    expect(chip("OpenID Connect")).not.toBeDisabled(); // same group as MCP: the chips in one group are alternatives, so it still counts all OIDC demos
-    expect(chip("OpenID Connect")).toHaveTextContent("2");
+    expect(count("Simulated")).toBe("1"); // Demo C
+    expect(count("Real")).toBe("1"); // Demo D
+    expect(chip("OpenID Connect")).not.toBeDisabled(); // same group as MCP: the tags in one group are alternatives, so it still counts all OIDC demos
+    expect(count("OpenID Connect")).toBe("2");
   });
 
-  it("a chip that would lead nowhere is disabled: PingOne and Real leave only Demo D, which is not OIDC", async () => {
+  it("a tag that would lead nowhere is disabled: PingOne and Real leave only Demo D, which is not OIDC", async () => {
     mockFetch(tagShelf());
     render(<App />);
     await screen.findByText("Demo A");
-    fireEvent.click(chip("PingOne")); fireEvent.click(chip("Real"));
+    pickProduct("PingOne"); fireEvent.click(chip("Real"));
     expect(names()).toEqual(["Demo D"]);
     expect(chip("OpenID Connect")).toBeDisabled();
     expect(chip("MCP")).not.toBeDisabled();
+    expect(productOption("PingFederate")).not.toBeDisabled(); // Demo A is PingFederate and Real
   });
 
   it("a tag nothing carries is disabled; a picked tag can always be unpicked", async () => {
@@ -713,10 +772,21 @@ describe("tags", () => {
     render(<App />);
     await screen.findByText("Demo A");
     expect(chip("Unused tag")).toBeDisabled();
-    fireEvent.click(chip("PingFederate")); fireEvent.click(chip("OpenID Connect")); fireEvent.click(chip("Real"));
+    pickProduct("PingFederate"); fireEvent.click(chip("OpenID Connect")); fireEvent.click(chip("Real"));
     expect(names()).toEqual(["Demo A"]);
-    fireEvent.click(chip("PingOne")); // would give nothing with the rest
+    expect(productOption("PingOne")).toBeDisabled(); // would give nothing with the rest
+  });
+
+  it("a picked tag whose count fell to 0 stays checked and enabled, so it can be unpicked", async () => {
+    window.history.replaceState(null, "", "/?tags=p1,oidc,real"); // PingOne + OIDC + Real: no demo has all three
+    mockFetch(tagShelf());
+    render(<App />);
+    await screen.findByText(/Nothing matches these tags and filters/);
+    expect(chip("Real")).toBeChecked();
+    expect(count("Real")).toBe("0");
     expect(chip("Real")).not.toBeDisabled();
+    fireEvent.click(chip("Real"));
+    expect(names()).toEqual(["Demo B"]);
   });
 
   it("search also matches tag names and ids", async () => {
@@ -739,96 +809,89 @@ describe("tags", () => {
     expect(names()).toEqual(["Demo A"]);
   });
 
-  it("Clear tags resets the chips and is only offered when something is picked", async () => {
+  it("Clear tags resets the tags and is only offered when something is picked", async () => {
     mockFetch(tagShelf());
     render(<App />);
     await screen.findByText("Demo A");
-    expect(screen.queryByRole("button", { name: "Clear tags" })).toBeNull();
+    expect(openTags().queryByRole("button", { name: "Clear tags" })).toBeNull();
     fireEvent.click(chip("Real"));
-    fireEvent.click(screen.getByRole("button", { name: "Clear tags" }));
+    fireEvent.click(openTags().getByRole("button", { name: "Clear tags" }));
     expect(names()).toEqual(["Demo A", "Demo B", "Demo C", "Demo D", "Passwordless"]);
-    expect(screen.queryByRole("button", { name: "Clear tags" })).toBeNull();
+    expect(openTags().queryByRole("button", { name: "Clear tags" })).toBeNull();
   });
 
-  it("Close collapses the tag panel, keeps picked tags filtering, and stays closed after a reload", async () => {
-    const m = new Map(); // jsdom under Node 26 has no window.localStorage; a fresh in-memory one survives the re-render below
-    vi.stubGlobal("localStorage", { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), clear: () => m.clear() });
+  it("the Tags menu says how many tags are on, and picked tags keep filtering after it closes", async () => {
     mockFetch(tagShelf());
-    const first = render(<App />);
-    await screen.findByText("Demo A");
-    fireEvent.click(chip("Real"));
-    expect(names()).toEqual(["Demo A", "Demo D"]);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("region", { name: "Filter by tag" })).toBeNull();
-    expect(names()).toEqual(["Demo A", "Demo D"]);
-    expect(screen.getByRole("button", { name: "Filter by tag (1 on)" })).toBeInTheDocument();
-    first.unmount();
     render(<App />);
     await screen.findByText("Demo A");
-    expect(screen.queryByRole("region", { name: "Filter by tag" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Filter by tag/ }));
-    expect(screen.getByRole("region", { name: "Filter by tag" })).toBeInTheDocument();
+    const summary = () => screen.getByTestId("tags").querySelector("summary");
+    expect(summary()).toHaveAttribute("aria-label", "Filter by tag");
+    expect(summary()).toHaveTextContent("Any tag");
+    fireEvent.click(chip("Real"));
+    expect(names()).toEqual(["Demo A", "Demo D"]);
+    const tags = screen.getByTestId("tags");
+    fireEvent.keyDown(tags, { key: "Escape" });
+    expect(tags.open).toBe(false);
+    expect(names()).toEqual(["Demo A", "Demo D"]);
+    expect(summary()).toHaveAttribute("aria-label", "Filter by tag (1 on)");
+    expect(summary()).toHaveTextContent("1 on");
   });
 
   it("keeps the filter in the address so a filtered view can be shared", async () => {
     mockFetch(tagShelf());
     render(<App />);
     await screen.findByText("Demo A");
-    fireEvent.click(chip("PingFederate")); fireEvent.click(chip("Real"));
+    pickProduct("PingFederate"); fireEvent.click(chip("Real"));
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "token" } });
     const p = new URLSearchParams(window.location.search);
     expect(p.get("tags")).toBe("pf,real");
     expect(p.get("q")).toBe("token");
-    fireEvent.click(screen.getByRole("button", { name: "Clear tags" }));
+    fireEvent.click(openTags().getByRole("button", { name: "Clear tags" }));
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "" } });
     expect(window.location.search).toBe(""); // the defaults need no param
   });
 
-  it("the status chips are buttons that filter the cards; the page opens on All and the address stays clean", async () => {
+  it("the sidebar status buttons filter the rows, one pressed at a time; the page opens on All demos and the address stays clean", async () => {
     window.history.replaceState(null, "", "/");
     mockFetch(shelf());
     render(<App />);
     await screen.findByText("Demo A");
-    const sum = within(screen.getByRole("region", { name: "Summary by status" }));
-    const chip = (label) => sum.getByRole("button", { name: new RegExp(`^\\d+ ${label}$`) });
     const seen = () => ["Demo A", "Demo B", "Demo C", "Passwordless"].filter((n) => screen.queryByRole("heading", { name: n }));
-    expect(chip("All")).toHaveAttribute("aria-pressed", "true");
+    expect(showBtn("All demos")).toHaveAttribute("aria-pressed", "true");
     expect(seen()).toEqual(["Demo A", "Demo B", "Demo C", "Passwordless"]);
 
-    fireEvent.click(chip("Running"));
+    fireEvent.click(showBtn("Ready to open"));
     expect(seen()).toEqual(["Demo A", "Demo C"]);
-    expect(chip("Running")).toHaveAttribute("aria-pressed", "true");
-    expect(chip("All")).toHaveAttribute("aria-pressed", "false");
+    expect(showBtn("Ready to open")).toHaveAttribute("aria-pressed", "true");
+    expect(showBtn("All demos")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("heading", { level: 2, name: "Ready to open" })).toBeInTheDocument(); // the list says what it shows
 
-    fireEvent.click(chip("Offline"));
+    fireEvent.click(showBtn("Stopped"));
     expect(seen()).toEqual(["Demo B"]);
-    fireEvent.click(chip("Not deployed"));
+    expect(showBtn("Ready to open")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(showBtn("Not deployed"));
     expect(seen()).toEqual(["Passwordless"]);
 
-    fireEvent.click(chip("Not deployed")); // the active chip again clears it
+    fireEvent.click(showBtn("All demos"));
     expect(seen()).toEqual(["Demo A", "Demo B", "Demo C", "Passwordless"]);
-    expect(chip("All")).toHaveAttribute("aria-pressed", "true");
-
-    fireEvent.click(chip("Offline"));
-    fireEvent.click(chip("All"));
-    expect(seen()).toEqual(["Demo A", "Demo B", "Demo C", "Passwordless"]);
+    expect(showBtn("All demos")).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByLabelText("Status")).toBeNull();
     expect(window.location.search).toBe("");
   });
 
-  it("a status chip combines with search, and a chip with nothing behind it is disabled", async () => {
+  it("a status button combines with search, and one with nothing behind it is disabled", async () => {
     mockFetch(shelf({ planned: [] }));
     render(<App />);
     await screen.findByText("Demo A");
-    const sum = within(screen.getByRole("region", { name: "Summary by status" }));
-    expect(sum.getByRole("button", { name: /^0 Not deployed$/ })).toBeDisabled();
-    fireEvent.click(sum.getByRole("button", { name: /^\d+ Running$/ }));
-    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "mfa" } }); // Demo B matches, but it is Offline
+    expect(showBtn("Not deployed")).toHaveTextContent("0");
+    expect(showBtn("Not deployed")).toBeDisabled();
+    fireEvent.click(showBtn("Ready to open"));
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "mfa" } }); // Demo B matches, but it is Stopped
     expect(screen.queryByText("Demo B")).toBeNull();
-    expect(screen.getByText("Nothing matches these filters.")).toBeInTheDocument();
+    expect(screen.getByText(/^No demos match these filters\./)).toBeInTheDocument();
   });
 
-  it("the status row shows a spinner until the first answer, then the chips replace it", async () => {
+  it("shows a spinner until the first answer, then the sidebar summary replaces it", async () => {
     let release;
     const gate = new Promise((r) => { release = r; });
     vi.stubGlobal("fetch", vi.fn(async (url) => {
@@ -840,12 +903,11 @@ describe("tags", () => {
     const loading = await screen.findByText("Loading demos…");
     expect(loading.closest('[role="status"]')).not.toBeNull();
     expect(loading.querySelector(".spin")).toHaveAttribute("aria-hidden", "true"); // the ring is decoration; the words say it
-    expect(screen.getByRole("region", { name: "Summary by status" })).toHaveAttribute("aria-busy", "true");
-    expect(screen.queryByRole("button", { name: /^\d+ All$/ })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Summary by status" })).toBeNull(); // no zero counts while nothing is known
     await act(async () => { release(); });
     await screen.findByText("Demo A");
     expect(screen.queryByText("Loading demos…")).toBeNull();
-    expect(screen.getByRole("button", { name: /^4 All$/ })).toBeInTheDocument();
+    expect(showBtn("All demos")).toHaveTextContent("4");
   });
 
   it("an unreachable shelf shows the error, not a spinner that never ends", async () => {
@@ -855,7 +917,7 @@ describe("tags", () => {
     expect(screen.queryByText("Loading demos…")).toBeNull();
   });
 
-  it("a manual Refresh shows Refreshing… beside the chips and keeps their counts until it answers", async () => {
+  it("a manual Refresh status shows Refreshing… and keeps the sidebar counts until it answers", async () => {
     mockFetch(shelf());
     render(<App />);
     await screen.findByText("Demo A");
@@ -865,13 +927,13 @@ describe("tags", () => {
       if (String(url) === "/api/shelf/refresh") await gate; // the forced re-check of every demo
       return { ok: true, json: async () => shelf() };
     }));
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    expect(await screen.findByText("Refreshing…")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Summary by status" })).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByRole("button", { name: /^2 Running$/ })).toBeInTheDocument(); // the old counts stay up
+    fireEvent.click(menu("group-actions").getByRole("button", { name: /^Refresh status/ }));
+    expect(await screen.findByText(/Refreshing…/)).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Summary by status" })).toHaveAttribute("aria-busy", "true");
+    expect(showBtn("Ready to open")).toHaveTextContent("2"); // the old counts stay up
     await act(async () => { release(); });
-    await waitFor(() => expect(screen.queryByText("Refreshing…")).toBeNull());
-    expect(screen.getByRole("region", { name: "Summary by status" })).not.toHaveAttribute("aria-busy");
+    await waitFor(() => expect(screen.queryByText(/Refreshing…/)).toBeNull());
+    expect(screen.getByRole("navigation", { name: "Summary by status" })).not.toHaveAttribute("aria-busy");
   });
 
   it("an old ?status= link still loads with every card shown (the param is ignored)", async () => {
@@ -883,56 +945,68 @@ describe("tags", () => {
     expect(screen.queryByLabelText("Status")).toBeNull();
   });
 
-  it("starts from the address: ?tags=real&q=real picks the chip and the search, and unknown tags are ignored", async () => {
+  it("starts from the address: ?tags=real&q=real picks the tag and the search, and unknown tags are ignored", async () => {
     window.history.replaceState(null, "", "/?tags=real,bogus&q=only");
     mockFetch(tagShelf());
     render(<App />);
     await screen.findByText("Demo D");
     expect(names()).toEqual(["Demo D"]);
-    expect(chip("Real")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("Real")).toBeChecked();
     expect(screen.getByLabelText("Search")).toHaveValue("only");
     await waitFor(() => expect(new URLSearchParams(window.location.search).get("tags")).toBe("real")); // bogus dropped
   });
 
-  it("card pills toggle the same filter, and Details lists every tag under its group", async () => {
+  it("Details lists every tag under its group", async () => {
     mockFetch(tagShelf());
     render(<App />);
     await screen.findByText("Demo A");
-    const card = screen.getByText("Demo B").closest("article");
-    fireEvent.click(within(card).getByRole("button", { name: "OpenID Connect" }));
-    expect(names()).toEqual(["Demo A", "Demo B"]);
-    expect(chip("OpenID Connect")).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(within(screen.getByText("Demo B").closest("article")).getByRole("button", { name: /^Details/ }));
-    const dlg = screen.getByRole("dialog");
+    openDetails("Demo B");
+    const dlg = screen.getByRole("dialog", { name: "Demo B details" });
     expect(within(dlg).getByText("Ping products").nextSibling).toHaveTextContent("PingOne");
     expect(within(dlg).getByText("Standards and protocols").nextSibling).toHaveTextContent("OpenID Connect");
   });
-
   it("a server with no tag groups (older server) shows no tag panel and still works", async () => {
     mockFetch(shelf());
     render(<App />);
     await screen.findByText("Demo A");
     expect(screen.queryByRole("region", { name: "Filter by tag" })).toBeNull();
+    expect(screen.queryByTestId("tags")).toBeNull();
+    expect(screen.queryByLabelText("Ping product")).toBeNull();
     expect(screen.getByText("Demo B")).toBeInTheDocument();
   });
 });
 
-describe("What's new", () => {
+describe("Added in the last 48 h (sidebar)", () => {
   const withNew = () => shelf({ newWindowHours: 48, demos: shelf().demos.map((d) => ({ ...d, addedAt: d.id === "c" ? "2026-10-01" : "2026-11-09T07:06:25-06:00", isNew: d.id !== "c" })) });
-  it("shows a chip with the count of new demos; pressing it filters to them and pressing again shows all", async () => {
+  const newBtn = () => screen.getByTestId("whats-new");
+  const newCount = () => newBtn().querySelector(".side__n").textContent;
+  it("pressing Added after Stopped shows every new demo, running or not: only one Show choice filters", async () => {
     mockFetch(withNew());
     render(<App />);
     await screen.findByText("Demo A");
-    const chip = screen.getByRole("button", { name: /What's new/ });
-    expect(chip).toHaveTextContent("What's new · 2");
-    expect(chip).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(chip);
-    expect(chip).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(showBtn("Stopped"));
+    expect(screen.queryByText("Demo A")).toBeNull(); // Demo A is up
+    fireEvent.click(newBtn());
+    expect(showBtn("Stopped")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Demo A")).toBeInTheDocument();
+    expect(screen.getByText("Demo B")).toBeInTheDocument();
+  });
+  it("shows the count of new demos; pressing it filters to them and pressing again shows all", async () => {
+    mockFetch(withNew());
+    render(<App />);
+    await screen.findByText("Demo A");
+    expect(newBtn()).toHaveTextContent("Added in 48 h");
+    expect(newCount()).toBe("2");
+    expect(newBtn()).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(newBtn());
+    expect(newBtn()).toHaveAttribute("aria-pressed", "true");
+    expect(showBtn("All demos")).toHaveAttribute("aria-pressed", "false"); // one pressed at a time
+    expect(screen.getByRole("heading", { level: 2, name: "Added in the last 48 h" })).toBeInTheDocument();
     expect(screen.getByText("Demo A")).toBeInTheDocument();
     expect(screen.getByText("Demo B")).toBeInTheDocument();
     expect(screen.queryByText("Demo C")).toBeNull();
     expect(screen.queryByText("Passwordless")).toBeNull();
-    fireEvent.click(chip);
+    fireEvent.click(newBtn());
     expect(screen.getByText("Demo C")).toBeInTheDocument();
     expect(screen.getByText("Passwordless")).toBeInTheDocument();
   });
@@ -943,25 +1017,25 @@ describe("What's new", () => {
     expect(cardOf("Demo A").getByText("New")).toBeInTheDocument();
     expect(cardOf("Demo B").getByText("New")).toBeInTheDocument();
     expect(cardOf("Demo C").queryByText("New")).toBeNull();
-    fireEvent.click(cardOf("Demo A").getByRole("button", { name: /Details/ }));
+    openDetails("Demo A");
     const drawer = within(screen.getByRole("dialog", { name: "Demo A details" }));
     expect(drawer.getByText("New")).toBeInTheDocument();
     expect(drawer.getByText("2026-11-09T07:06:25-06:00")).toBeInTheDocument();
   });
-  it("the count follows the other filters, like a tag chip", async () => {
+  it("the count follows the other filters, like a tag", async () => {
     mockFetch(withNew());
     render(<App />);
     await screen.findByText("Demo A");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "mfa" } });
-    expect(screen.getByRole("button", { name: /What's new/ })).toHaveTextContent("What's new · 1");
+    expect(newCount()).toBe("1");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "plain" } });
-    expect(screen.getByRole("button", { name: /What's new/ })).toBeDisabled();
+    expect(newBtn()).toBeDisabled();
   });
   it("is hidden when nothing is new", async () => {
     mockFetch(shelf({ newWindowHours: 48 }));
     render(<App />);
     await screen.findByText("Demo A");
-    expect(screen.queryByRole("button", { name: /What's new/ })).toBeNull();
+    expect(screen.queryByTestId("whats-new")).toBeNull();
     expect(screen.queryByText("New", { selector: ".box__new" })).toBeNull();
   });
   it("stays pressable with an empty-state line when the new demos roll out of the window while it is on", async () => {
@@ -969,163 +1043,166 @@ describe("What's new", () => {
     const f = mockFetch(withNew());
     render(<App />);
     await screen.findByText("Demo A");
-    fireEvent.click(screen.getByRole("button", { name: /What's new/ }));
+    fireEvent.click(newBtn());
     f.mockImplementation(async (url) => (String(url) === "/api/info" ? { ok: true, json: async () => INFO } : { ok: true, json: async () => shelf({ newWindowHours: 48 }) }));
     await act(async () => { vi.advanceTimersByTime(30000); });
     await screen.findByText(/Nothing was added in the last 48 hours/);
-    const chip = screen.getByRole("button", { name: /What's new/ });
-    expect(chip).toHaveTextContent("What's new · 0");
-    expect(chip).not.toBeDisabled();
-    fireEvent.click(chip);
+    expect(newCount()).toBe("0");
+    expect(newBtn()).not.toBeDisabled();
+    fireEvent.click(newBtn());
     expect(screen.getByText("Demo C")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /What's new/ })).toBeNull();
+    expect(screen.queryByTestId("whats-new")).toBeNull();
   });
 });
 
-describe("Updates available banner", () => {
+describe("Shelf update line and What's new drawer", () => {
   const hrs = (h) => new Date(Date.now() - h * 3600000).toISOString();
-  const withUpdates = ({ apps = [], notice = null } = {}) => {
+  // /api/new-apps, /api/notice and /api/releases answer as given; everything else is the plain shelf.
+  const withUpdates = ({ apps = [], notice = null, version = null } = {}) => {
     const base = mockFetch(shelf());
     const f = vi.fn(async (url, init) => {
       if (String(url) === "/api/new-apps") return { ok: true, json: async () => ({ windowHours: 48, since: hrs(48), apps }) };
       if (String(url) === "/api/notice") return { ok: true, json: async () => ({ notice, updateCommand: "curl -fsSL https://example.invalid/install.sh | bash" }) };
-      if (String(url) === "/api/releases") return { ok: true, json: async () => null };
+      if (String(url) === "/api/releases") return { ok: true, json: async () => (version ? { version, notes: `## ${version} (2026-11-12)\n\n- A change in ${version}`, updateCommand: "curl" } : null) };
       return base(url, init);
     });
     vi.stubGlobal("fetch", f);
     return f;
   };
+  const line = () => screen.queryByRole("region", { name: "Shelf update" });
   const A = { id: "a-lab", dir: "a-LAB", name: "Alpha Lab", description: "", addedAt: hrs(5.5), onThisMachine: true };
   const B = { id: "b-lab", dir: "b-LAB", name: "Beta Lab", description: "", addedAt: hrs(30), onThisMachine: false };
+  // Mount, wait for the shelf and the one-shot update fetches, so a missing line is really missing.
+  const mount = async () => { const r = render(<App />); await screen.findByText("Demo A"); await act(async () => {}); return r; };
   // jsdom under Node 26 here has no window.localStorage; give the page a fresh in-memory one per test.
+  let store;
   beforeEach(() => {
-    const m = new Map();
-    vi.stubGlobal("localStorage", { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), clear: () => m.clear() });
+    store = new Map();
+    vi.stubGlobal("localStorage", { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k), clear: () => store.clear() });
   });
 
-  it("lists the new labs with their age and whether they are on this shelf, and keeps the UPDATES.md notice under them", async () => {
+  it("one line counts the new labs; nothing opens by itself; What's new lists them with their age and place, the notice under them", async () => {
     withUpdates({ apps: [A, B], notice: "Re-run the installer for **new labs**." });
-    render(<App />);
-    const list = await screen.findByRole("list", { name: "New labs in the last 48 hours" });
-    const items = within(list).getAllByRole("listitem");
+    await mount();
+    await waitFor(() => expect(line()).toHaveTextContent("Shelf update ready. 2 new labs in the last 48 hours."));
+    expect(screen.queryByRole("dialog")).toBeNull(); // nothing auto-expands above the list
+    expect(screen.queryByRole("list", { name: "New labs in the last 48 hours" })).toBeNull();
+    fireEvent.click(within(line()).getByRole("button", { name: "What's new" }));
+    const drawer = within(screen.getByRole("dialog", { name: "What's new" }));
+    const items = within(drawer.getByRole("list", { name: "New labs in the last 48 hours" })).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("Alpha Lab added 5 hours ago · on your shelf");
     expect(items[1]).toHaveTextContent("Beta Lab added 30 hours ago · run the update command to get it");
-    expect(screen.getByText("new labs").tagName).toBe("STRONG");
-    expect(screen.getByText("curl -fsSL https://example.invalid/install.sh | bash")).toBeInTheDocument();
+    expect(drawer.getByText("new labs").tagName).toBe("STRONG");
+    expect(drawer.getByText("curl -fsSL https://example.invalid/install.sh | bash")).toBeInTheDocument();
   });
 
-  it("offers a 'See all release notes' link in the banner that opens the full notes panel", async () => {
-    const base = mockFetch(shelf());
-    const f = vi.fn(async (url, init) => {
-      if (String(url) === "/api/new-apps") return { ok: true, json: async () => ({ windowHours: 48, since: hrs(48), apps: [A] }) };
-      if (String(url) === "/api/notice") return { ok: true, json: async () => ({ notice: null, updateCommand: "curl" }) };
-      if (String(url) === "/api/releases") return { ok: true, json: async () => ({ version: "2.13", notes: "## 2.13 (2026-11-12)\n\n- A change", updateCommand: "curl" }) };
-      return base(url, init);
-    });
-    vi.stubGlobal("fetch", f);
-    render(<App />);
-    await screen.findByRole("list", { name: "New labs in the last 48 hours" });
-    const panel = screen.getByRole("region", { name: "Release notes", selector: ".note:not(.note--strip)" });
-    expect(panel).toHaveTextContent("A change");
-    // Close the auto-opened notes panel; the banner link then reopens it.
-    fireEvent.click(within(panel).getByRole("button", { name: "Close release notes" }));
-    expect(screen.queryByRole("button", { name: "Close release notes" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Show all release notes" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show all release notes" }));
-    expect(screen.getByRole("region", { name: "Release notes", selector: ".note:not(.note--strip)" })).toHaveTextContent("A change");
-  });
-
-  it("shows no 'See all release notes' link when the server has no notes", async () => {
+  it("Copy update command on the line copies the server's command and says so", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     withUpdates({ apps: [A] });
-    render(<App />);
-    await screen.findByRole("list", { name: "New labs in the last 48 hours" });
-    expect(screen.queryByRole("button", { name: "Show all release notes" })).toBeNull();
+    await mount();
+    fireEvent.click(within(await screen.findByRole("region", { name: "Shelf update" })).getByRole("button", { name: "Copy update command" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("curl -fsSL https://example.invalid/install.sh | bash"));
+    expect(liveRegion()).toHaveTextContent("Update command copied");
   });
 
-  it("keeps the release-notes panel closed across a reload once the user closed it, for the same version", async () => {
-    const withReleases = () => {
-      const base = mockFetch(shelf());
-      const f = vi.fn(async (url, init) => {
-        if (String(url) === "/api/new-apps") return { ok: true, json: async () => ({ windowHours: 48, since: hrs(48), apps: [A] }) };
-        if (String(url) === "/api/notice") return { ok: true, json: async () => ({ notice: null, updateCommand: "curl" }) };
-        if (String(url) === "/api/releases") return { ok: true, json: async () => ({ version: "2.13", notes: "## 2.13 (2026-11-12)\n\n- A change", updateCommand: "curl" }) };
-        return base(url, init);
-      });
-      vi.stubGlobal("fetch", f);
-      return f;
-    };
-    withReleases();
-    const first = render(<App />);
-    // The panel auto-opens for a new version; the user closes it.
-    fireEvent.click(await screen.findByRole("button", { name: "Close release notes" }));
-    expect(screen.queryByRole("region", { name: "Release notes", selector: ".note:not(.note--strip)" })).toBeNull();
-    first.unmount();
-    // A fresh mount (page reload / app restart): the panel must NOT auto-open again.
-    withReleases();
-    render(<App />);
-    await screen.findByRole("list", { name: "New labs in the last 48 hours" });
-    await act(async () => {});
-    expect(screen.queryByRole("region", { name: "Release notes" })).toBeNull();
-    // The strip is gone too (the user said no for this version), and Show still works.
-    expect(screen.queryByRole("button", { name: "Show release notes" })).toBeNull();
+  it("the release notes are in the What's new drawer; the version link opens it too; Close returns focus", async () => {
+    withUpdates({ apps: [A], version: "2.13" });
+    await mount();
+    const whatsNew = within(await screen.findByRole("region", { name: "Shelf update" })).getByRole("button", { name: "What's new" });
+    whatsNew.focus();
+    fireEvent.click(whatsNew);
+    const drawer = screen.getByRole("dialog", { name: "What's new" });
+    expect(within(drawer).getByRole("heading", { name: "What's new · v2.13" })).toBeInTheDocument();
+    expect(within(drawer).getByRole("heading", { name: "Release notes" })).toBeInTheDocument();
+    expect(drawer).toHaveTextContent("A change in 2.13");
+    fireEvent.click(within(drawer).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(whatsNew).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Release notes, v2.13" }));
+    expect(screen.getByRole("dialog", { name: "What's new" })).toHaveTextContent("A change in 2.13");
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "What's new" }), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("auto-opens the release-notes panel again when a new version arrives after the user closed the old one", async () => {
-    const releasesFor = (version) => {
-      const base = mockFetch(shelf());
-      const f = vi.fn(async (url, init) => {
-        if (String(url) === "/api/new-apps") return { ok: true, json: async () => ({ windowHours: 48, since: hrs(48), apps: [A] }) };
-        if (String(url) === "/api/notice") return { ok: true, json: async () => ({ notice: null, updateCommand: "curl" }) };
-        if (String(url) === "/api/releases") return { ok: true, json: async () => ({ version, notes: `## ${version}\n\n- Changes`, updateCommand: "curl" }) };
-        return base(url, init);
-      });
-      vi.stubGlobal("fetch", f);
-      return f;
-    };
-    releasesFor("2.13");
-    const first = render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Close release notes" }));
-    first.unmount();
-    releasesFor("2.14");
-    render(<App />);
-    await screen.findByRole("region", { name: "Release notes" });
-    expect(screen.getByRole("region", { name: "Release notes", selector: ".note:not(.note--strip)" })).toHaveTextContent("Changes");
-  });
-
-
-  it("shows the notice alone when no lab is new, and no banner when neither part has content", async () => {
-    withUpdates({ notice: "Just a notice." });
-    const { unmount } = render(<App />);
-    expect(await screen.findByText("Just a notice.")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "New labs in the last 48 hours" })).toBeNull();
-    unmount();
-    withUpdates();
-    render(<App />);
-    await screen.findByText("Demo A");
-    await act(async () => {});
-    expect(screen.queryByText("Updates available.")).toBeNull();
-  });
-
-  it("folds to a one-line strip when closed, stays folded for the same set, and opens again when a new lab is added", async () => {
+  it("no Release notes section when the server has no notes", async () => {
     withUpdates({ apps: [A] });
-    const first = render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Dismiss update banner" }));
-    expect(screen.queryByRole("list", { name: "New labs in the last 48 hours" })).toBeNull();
-    expect(screen.getByText("Updates available.")).toBeInTheDocument();
+    await mount();
+    fireEvent.click(within(await screen.findByRole("region", { name: "Shelf update" })).getByRole("button", { name: "What's new" }));
+    const drawer = within(screen.getByRole("dialog", { name: "What's new" }));
+    expect(drawer.getByRole("list", { name: "New labs in the last 48 hours" })).toBeInTheDocument();
+    expect(drawer.queryByRole("heading", { name: "Release notes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Release notes, v/ })).toBeNull();
+  });
+
+  it("a new release alone shows the line with its version", async () => {
+    withUpdates({ version: "2.13" });
+    await mount();
+    await waitFor(() => expect(line()).toHaveTextContent("Shelf update ready. Shelf v2.13 is out."));
+  });
+
+  it("dismissing the line keeps it away across a reload for the same labs and version, and the notes stay reachable", async () => {
+    withUpdates({ apps: [A], version: "2.13" });
+    const first = await mount();
+    fireEvent.click(within(await screen.findByRole("region", { name: "Shelf update" })).getByRole("button", { name: "Dismiss the update line" }));
+    expect(line()).toBeNull();
+    expect(store.get("shelf-updates-dismissed")).toBe(JSON.stringify({ apps: ["a-lab"], notice: null }));
+    expect(store.get("shelf-notes-hidden")).toBe("2.13");
+    first.unmount();
+    // A fresh mount (page reload / app restart): the line must not come back for the same set.
+    withUpdates({ apps: [A], version: "2.13" });
+    await mount();
+    expect(line()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Release notes, v2.13" })); // still one click away
+    expect(screen.getByRole("dialog", { name: "What's new" })).toHaveTextContent("A change in 2.13");
+  });
+
+  it("comes back when a new version arrives after the user dismissed the old one", async () => {
+    withUpdates({ apps: [A], version: "2.13" });
+    const first = await mount();
+    fireEvent.click(within(await screen.findByRole("region", { name: "Shelf update" })).getByRole("button", { name: "Dismiss the update line" }));
+    first.unmount();
+    withUpdates({ apps: [A], version: "2.14" });
+    await mount();
+    await waitFor(() => expect(line()).toHaveTextContent("Shelf v2.14 is out."));
+  });
+
+  it("comes back when a new lab is added after the user dismissed the old set", async () => {
+    withUpdates({ apps: [A] });
+    const first = await mount();
+    fireEvent.click(within(await screen.findByRole("region", { name: "Shelf update" })).getByRole("button", { name: "Dismiss the update line" }));
+    expect(line()).toBeNull();
     first.unmount();
 
     withUpdates({ apps: [A] });
-    const second = render(<App />);
-    await screen.findByText("Demo A");
-    await act(async () => {});
-    expect(screen.queryByRole("list", { name: "New labs in the last 48 hours" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show update banner" }));
-    expect(screen.getByRole("list", { name: "New labs in the last 48 hours" })).toBeInTheDocument();
+    const second = await mount();
+    expect(line()).toBeNull();
     second.unmount();
 
     withUpdates({ apps: [B, A] });
-    render(<App />);
-    expect(await screen.findByText("Beta Lab")).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "New labs in the last 48 hours" })).toBeInTheDocument();
+    await mount();
+    await waitFor(() => expect(line()).toHaveTextContent("2 new labs in the last 48 hours."));
+  });
+
+  it("shows the notice alone when no lab is new, and no line when neither part has content", async () => {
+    withUpdates({ notice: "Just a notice." });
+    const { unmount } = await mount();
+    await waitFor(() => expect(line()).toHaveTextContent("There is news about the demos."));
+    fireEvent.click(within(line()).getByRole("button", { name: "What's new" }));
+    const drawer = within(screen.getByRole("dialog", { name: "What's new" }));
+    expect(drawer.getByText("Just a notice.")).toBeInTheDocument();
+    expect(drawer.queryByRole("list", { name: "New labs in the last 48 hours" })).toBeNull();
+    unmount();
+    withUpdates();
+    await mount();
+    expect(line()).toBeNull();
+  });
+
+  it("Presentation view hides the line", async () => {
+    withUpdates({ apps: [A] });
+    await mount();
+    await screen.findByRole("region", { name: "Shelf update" });
+    presentOn();
+    expect(line()).toBeNull();
   });
 });

@@ -86,11 +86,13 @@ describe("marks on the shelf", () => {
     expect(drawer.getByText("Ran end to end on the mock.")).toBeInTheDocument();
   });
 
-  it("the header links to the Verification page", async () => {
+  it("the header's Settings menu links to the Verification page", async () => {
     stubFetch(shelf());
     render(<App />);
     await screen.findByText("Demo A");
-    expect(screen.getByRole("link", { name: "Verification" })).toHaveAttribute("href", "#/verify");
+    const settings = screen.getByTestId("settings");
+    settings.open = true; // a <details> menu: open it as a person would
+    expect(within(settings).getByRole("link", { name: /^Verification/ })).toHaveAttribute("href", "#/verify");
   });
 });
 

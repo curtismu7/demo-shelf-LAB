@@ -48,12 +48,14 @@ function startShelf(demos) {
 }
 const stopShelf = ({ child, dir }) => { child.removeAllListeners('exit'); child.kill(); fs.rmSync(dir, { recursive: true, force: true }); };
 
-const cardOf = (page, name) => page.locator('article.box[data-state]', { has: page.getByRole('heading', { name, exact: true }) });
+const cardOf = (page, name) => page.locator('article.row[data-state]', { has: page.getByRole('heading', { name, exact: true }) });
+// Menus are <details>: open one by its summary, then pick the item by its bold title.
+const pick = async (page, menu, title) => { await menu.locator(':scope > summary').click(); await menu.getByRole('button', { name: new RegExp(`^${title}`) }).click(); };
 
 async function open(browser) {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   await page.goto(BASE);
-  await page.locator('article.box[data-state]').first().waitFor({ timeout: 15000 }).catch(async (e) => { console.error((await page.locator('body').innerText()).slice(0, 400)); throw e; });
+  await page.locator('article.row[data-state]').first().waitFor({ timeout: 15000 }).catch(async (e) => { console.error((await page.locator('body').innerText()).slice(0, 400)); throw e; });
   return page;
 }
 
@@ -61,7 +63,7 @@ async function fakesRun(browser) {
   const ports = Object.fromEntries(KIND_NAMES.map((k, i) => [k, 4520 + i]));
   const fakes = {};
   for (const k of KIND_NAMES) fakes[k] = await startFake(k, ports[k]);
-  const label = { ready: 'Ready', 'needs-setup': 'Needs setup', broken: 'Broken', unknown: 'Unknown', hung: 'Down', 'no-contract': 'Up (no health contract)', 'goes-down': 'Ready' };
+  const label = { ready: 'Ready to open', 'needs-setup': 'Needs setup', broken: 'Broken', unknown: 'Unknown', hung: 'Stopped', 'no-contract': 'Up (no health contract)', 'goes-down': 'Ready to open' };
   const demos = KIND_NAMES.map((k, i) => ({
     id: `fake-${k}`, name: `Fake ${k}`, catalogId: `A${i + 1}`, kind: 'Demo', description: `Fake demo that answers as "${k}".`, url: `http://localhost:${ports[k]}`,
   }));
@@ -71,14 +73,14 @@ async function fakesRun(browser) {
     fs.mkdirSync(shots, { recursive: true });
     for (const k of KIND_NAMES) {
       const c = cardOf(page, `Fake ${k}`);
-      check(`${k}: shows "${label[k]}"`, (await c.locator('.light').innerText()).trim() === label[k]);
+      check(`${k}: shows "${label[k]}"`, (await c.locator('.pill').innerText()).trim() === label[k]);
     }
     check('hung demo is Down within the poll timeout', (await cardOf(page, 'Fake hung').getAttribute('data-state')) === 'down');
     check('Open link only on demos that are up', (await cardOf(page, 'Fake hung').getByRole('link', { name: /Open/ }).count()) === 0 && (await cardOf(page, 'Fake ready').getByRole('link', { name: /Open/ }).count()) === 1);
     await page.screenshot({ path: path.join(shots, 'shelf-all-states.png') });
 
     // Details drawer explains the unknown-schema case.
-    await cardOf(page, 'Fake unknown').getByRole('button', { name: /Details/ }).click();
+    await pick(page, page.getByTestId('actions-fake-unknown'), 'Details & troubleshooting');
     const drawer = page.getByRole('dialog');
     check('details drawer names the reason for an off-contract reply', (await drawer.innerText()).includes('unknown-schema'));
     await page.screenshot({ path: path.join(shots, 'shelf-details.png') });
@@ -87,25 +89,28 @@ async function fakesRun(browser) {
     // The demo that goes down mid-run: stop it, wait past the refresh floor, press Refresh.
     await fakes['goes-down'].stop();
     await sleep(2300);
-    await page.getByRole('button', { name: 'Refresh' }).click();
-    await page.locator('article.box[data-state="down"]', { has: page.getByRole('heading', { name: 'Fake goes-down' }) }).waitFor({ timeout: 8000 });
-    check('goes-down: Ready -> Down after Refresh', true);
-    // Since 40343d6 (owner, 2026-11-05) the summary is four buckets; Offline = installed but not answering (broken, hung, goes-down).
-    check('summary counts follow (3 Offline: broken + hung + goes-down)', (await page.locator('.lights .chip[data-state="offline"] b').innerText()).trim() === '3');
+    await pick(page, page.getByTestId('group-actions'), 'Refresh status');
+    await page.locator('article.row[data-state="down"]', { has: page.getByRole('heading', { name: 'Fake goes-down' }) }).waitFor({ timeout: 8000 });
+    check('goes-down: Ready to open -> Stopped after Refresh status', true);
+    // The sidebar's Show list is the four buckets; Stopped = installed but not answering (broken, hung, goes-down).
+    check('sidebar counts follow (3 Stopped: broken + hung + goes-down)', (await page.getByRole('navigation', { name: 'Summary by status' }).getByRole('button', { name: /^Stopped/ }).locator('.side__n').innerText()).trim() === '3');
     // Running cards (Ready, Needs setup, Unknown, Up no contract) are listed before the ones that are not (Broken, Down).
-    const order = await page.locator('article.box[data-state]').evaluateAll((els) => els.map((e) => !['down', 'broken'].includes(e.dataset.state)));
+    const order = await page.locator('article.row[data-state]').evaluateAll((els) => els.map((e) => !['down', 'broken'].includes(e.dataset.state)));
     check('running cards come first', order.indexOf(false) > 0 && order.lastIndexOf(true) < order.indexOf(false), JSON.stringify(order));
-    check('screen-reader announcement names the change', (await page.locator('[role=status].sr').innerText()).includes('Fake goes-down is now Down'));
+    check('screen-reader announcement names the change', (await page.locator('[role=status].sr').innerText()).includes('Fake goes-down is now Stopped'));
 
-    // Filter and present mode. The status chips are a summary now (40343d6), so filter with the search box.
+    // Filter and presentation view: filter with the search box.
     await page.getByRole('searchbox', { name: 'Search' }).fill('Fake needs-setup');
-    await page.waitForFunction(() => document.querySelectorAll('article.box[data-state]').length === 1, null, { timeout: 5000 }).catch(() => {});
-    check('search filters the page to one card', (await page.locator('article.box[data-state]').count()) === 1 && (await cardOf(page, 'Fake needs-setup').count()) === 1);
+    await page.waitForFunction(() => document.querySelectorAll('article.row[data-state]').length === 1, null, { timeout: 5000 }).catch(() => {});
+    check('search filters the page to one card', (await page.locator('article.row[data-state]').count()) === 1 && (await cardOf(page, 'Fake needs-setup').count()) === 1);
     await page.getByRole('searchbox', { name: 'Search' }).fill('');
-    await page.getByRole('button', { name: 'Present' }).click();
-    check('Present mode switches on', (await page.locator('html[data-present="1"]').count()) === 1);
+    const settings = page.getByTestId('settings');
+    await settings.locator(':scope > summary').click();
+    await settings.getByRole('checkbox', { name: /Presentation view/ }).check();
+    check('Presentation view switches on', (await page.locator('html[data-present="1"]').count()) === 1);
     await page.screenshot({ path: path.join(shots, 'shelf-present.png') });
-    await page.getByRole('button', { name: 'Present' }).click();
+    await settings.getByRole('checkbox', { name: /Presentation view/ }).uncheck();
+    await page.keyboard.press('Escape');
     await page.screenshot({ path: path.join(shots, 'shelf-after-down.png') });
     // The shelf's JSON carries only the known status fields for each demo.
     const api = await (await page.request.get(`${BASE}/api/shelf`)).json();
@@ -121,7 +126,7 @@ async function oneDemo(browser, demo, shotName, expectLabel) {
   const shelf = await startShelf([demo]);
   try {
     const page = await open(browser);
-    const got = (await cardOf(page, demo.name).locator('.light').innerText()).trim();
+    const got = (await cardOf(page, demo.name).locator('.pill').innerText()).trim();
     console.log(`OBSERVED  ${demo.name} at ${demo.url}: shelf shows "${got}"`);
     if (expectLabel) check(`${demo.name} shows "${expectLabel}"`, got === expectLabel);
     fs.mkdirSync(shots, { recursive: true });
@@ -148,7 +153,7 @@ async function kitRun(browser, dir) {
       try { h = await (await fetch(`http://127.0.0.1:${port}/api/health`)).json(); if (h.state !== 'unknown') break; } catch { /* not up yet */ }
     }
     console.log(`kit /api/health: ${JSON.stringify(h)}`);
-    await oneDemo(browser, { id: 'id-jag-kit', name: 'ID-JAG kit (health branch)', catalogId: 'C1', kind: 'Demo', description: 'Kit with GET /api/health, mock mode.', url: `http://localhost:${port}` }, 'shelf-kit-health.png', 'Ready');
+    await oneDemo(browser, { id: 'id-jag-kit', name: 'ID-JAG kit (health branch)', catalogId: 'C1', kind: 'Demo', description: 'Kit with GET /api/health, mock mode.', url: `http://localhost:${port}` }, 'shelf-kit-health.png', 'Ready to open');
   } finally { kit.kill(); fs.rmSync(data, { recursive: true, force: true }); }
 }
 
