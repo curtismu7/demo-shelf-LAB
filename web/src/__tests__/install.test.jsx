@@ -116,11 +116,12 @@ describe("install states on a card", () => {
       expect(within(row).queryByText("Copy install command")).toBeNull();
     }
   });
-  it("Presentation view hides the install status and the Copy install command", async () => {
-    await render1([card("i", "Absent I", { install: "not-installed", repo: REPO })], "Absent I");
+  it("Presentation view (Present a demo) lists running demos only, so a not-installed row and its install command are not shown", async () => {
+    await render1([card("i", "Absent I", { install: "not-installed", repo: REPO }), card("r", "Run R", { status: st("ready") })], "Absent I");
     presentOn();
-    expect(cardOf("Absent I").queryByText("Not installed")).toBeNull();
-    expect(cardOf("Absent I").queryByText("Copy install command")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Absent I" })).toBeNull();
+    expect(screen.queryByText("Copy install command")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Run R" })).toBeInTheDocument();
   });
   it("the Details drawer says it in words and shows the command as text", async () => {
     await render1([card("i", "Absent I", { install: "not-installed", repo: REPO })], "Absent I");

@@ -1206,3 +1206,137 @@ describe("Shelf update line and What's new drawer", () => {
     expect(line()).toBeNull();
   });
 });
+
+describe("task switch (concept 3): presets over the same controls", () => {
+  // jsdom here has no window.localStorage (see the updates tests); a fresh in-memory one per test.
+  beforeEach(() => {
+    const store = new Map();
+    vi.stubGlobal("localStorage", { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k), clear: () => store.clear() });
+  });
+  const useCaseShelf = (over = {}) => shelf({
+    tagGroups: [{ id: "usecase", label: "Use cases", tags: [{ id: "agents", label: "AI agent security" }, { id: "mfa", label: "Sign-in and MFA" }, { id: "tools", label: "Tools" }] }],
+    demos: shelf().demos.map((d) => ({ ...d, tags: { a: ["agents"], b: ["mfa"], c: ["tools"] }[d.id] })),
+    ...over,
+  });
+  const taskBtn = (name) => within(screen.getByRole("group", { name: "Choose your task" })).getByRole("button", { name: new RegExp(`^${name}`) });
+  const collections = () => within(screen.getByRole("navigation", { name: "Collections" }));
+  const shownNames = () => screen.queryAllByRole("heading", { level: 3 }).map((h) => h.textContent).sort();
+
+  it("offers three tasks, one pressed at a time, with Develop & test the default and the #139 shelf unchanged", async () => {
+    mockFetch(useCaseShelf());
+    render(<App />);
+    await screen.findByText("Demo A");
+    expect(taskBtn("Develop & test")).toHaveAttribute("aria-pressed", "true");
+    expect(taskBtn("Present a demo")).toHaveAttribute("aria-pressed", "false");
+    expect(taskBtn("Explore all demos")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("group-actions")).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Summary by status" })).toBeInTheDocument();
+    expect(shownNames()).toEqual(["Demo A", "Demo B", "Demo C", "Passwordless"]);
+  });
+
+  it("Present a demo turns Presentation view on, shows running demos only, and swaps the sidebar for Collections", async () => {
+    mockFetch(useCaseShelf());
+    render(<App />);
+    await screen.findByText("Demo A");
+    fireEvent.click(taskBtn("Present a demo"));
+    expect(document.documentElement.dataset.present).toBe("1");
+    expect(menu("settings").getByRole("checkbox", { name: /Presentation view/ })).toBeChecked();
+    expect(shownNames()).toEqual(["Demo A", "Demo C"]); // B is down, Passwordless is planned
+    expect(screen.queryByTestId("group-actions")).toBeNull();
+    expect(screen.queryByTestId("where")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Summary by status" })).toBeNull();
+    expect(screen.getByTestId("present-note")).toHaveTextContent("Only running demos are shown");
+    expect(collections().getByRole("button", { name: /^All ready demos/ })).toHaveAttribute("aria-pressed", "true");
+    expect(collections().getByRole("button", { name: /^All ready demos/ })).toHaveTextContent("2");
+    expect(window.localStorage.getItem("shelf-task")).toBe("present");
+  });
+
+  it("a collection filters by that use case alone; one with no running demo is disabled", async () => {
+    mockFetch(useCaseShelf());
+    render(<App />);
+    await screen.findByText("Demo A");
+    fireEvent.click(taskBtn("Present a demo"));
+    expect(collections().getByRole("button", { name: /^Sign-in and MFA/ })).toBeDisabled(); // only Demo B, which is down
+    fireEvent.click(collections().getByRole("button", { name: /^AI agent security/ }));
+    expect(shownNames()).toEqual(["Demo A"]);
+    fireEvent.click(collections().getByRole("button", { name: /^Tools/ }));
+    expect(shownNames()).toEqual(["Demo C"]);
+    expect(collections().getByRole("button", { name: /^AI agent security/ })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(collections().getByRole("button", { name: /^All ready demos/ }));
+    expect(shownNames()).toEqual(["Demo A", "Demo C"]);
+  });
+
+  it("Reset filters in Present goes back to the running demos, not to everything", async () => {
+    mockFetch(useCaseShelf());
+    render(<App />);
+    await screen.findByText("Demo A");
+    fireEvent.click(taskBtn("Present a demo"));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Demo A" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(shownNames()).toEqual(["Demo A", "Demo C"]);
+    expect(screen.queryByRole("button", { name: "Reset filters" })).toBeNull();
+  });
+
+  it("Explore all demos clears the filters, shows everything, and hides the bulk tools but keeps row Actions", async () => {
+    mockFetch(useCaseShelf({ starterSets: [{ id: "s", label: "Set S", description: "", demos: ["a"] }] }));
+    render(<App />);
+    await screen.findByText("Demo A");
+    expect(screen.getByRole("button", { name: "Start the Set S set" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Demo A" } });
+    fireEvent.click(taskBtn("Explore all demos"));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(shownNames()).toEqual(["Demo A", "Demo B", "Demo C", "Passwordless"]);
+    expect(screen.queryByTestId("group-actions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start the Set S set" })).toBeNull();
+    expect(document.documentElement.dataset.present).toBeUndefined();
+    expect(rowEl("Demo A").querySelector("details.menu")).not.toBeNull();
+    fireEvent.click(taskBtn("Develop & test"));
+    expect(screen.getByTestId("group-actions")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start the Set S set" })).toBeInTheDocument();
+  });
+
+  it("the Presentation view checkbox and the task stay in step", async () => {
+    mockFetch(useCaseShelf());
+    render(<App />);
+    await screen.findByText("Demo A");
+    presentOn();
+    expect(taskBtn("Present a demo")).toHaveAttribute("aria-pressed", "true");
+    presentOn();
+    expect(taskBtn("Develop & test")).toHaveAttribute("aria-pressed", "true");
+    expect(shownNames()).toEqual(["Demo A", "Demo B", "Demo C", "Passwordless"]);
+  });
+
+  it("remembers the task across a reload, and an unknown stored value falls back to Develop & test", async () => {
+    window.localStorage.setItem("shelf-task", "present");
+    mockFetch(useCaseShelf());
+    const { unmount } = render(<App />);
+    await screen.findByText("Demo A");
+    expect(taskBtn("Present a demo")).toHaveAttribute("aria-pressed", "true");
+    expect(shownNames()).toEqual(["Demo A", "Demo C"]);
+    unmount();
+    window.localStorage.setItem("shelf-task", "nonsense");
+    render(<App />);
+    await screen.findByText("Demo A");
+    expect(taskBtn("Develop & test")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("on load the address wins over a remembered Explore: ?q= is kept", async () => {
+    window.localStorage.setItem("shelf-task", "explore");
+    window.history.replaceState(null, "", "/?q=Demo%20C");
+    mockFetch(useCaseShelf());
+    render(<App />);
+    await screen.findByText("Demo C");
+    expect(taskBtn("Explore all demos")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("searchbox")).toHaveValue("Demo C");
+    expect(shownNames()).toEqual(["Demo C"]);
+  });
+
+  it("with no Use cases group Present shows All ready demos alone; with nothing running it says where to go", async () => {
+    mockFetch(shelf({ demos: shelf().demos.map((d) => ({ ...d, status: st("down") })) }));
+    render(<App />);
+    await screen.findByText("Demo A");
+    fireEvent.click(taskBtn("Present a demo"));
+    expect(collections().getAllByRole("button").map((b) => b.textContent)).toEqual(["All ready demos0"]);
+    expect(screen.getByText(/No demo is running. Choose Develop & test to start one/)).toBeInTheDocument();
+  });
+});
