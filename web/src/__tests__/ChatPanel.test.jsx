@@ -74,6 +74,14 @@ describe('Shelf assistant', () => {
     expect(screen.getByText('Not on this shelf')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Open/ })).toBeNull();
   });
+  it('loads the Ping mark from the site root, so it shows behind the /demo-shelf/ proxy path too', async () => {
+    mockFetch();
+    const { container } = render(<ChatPanel open config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Find a short token-exchange demo' }));
+    expect(container.querySelector('.chat__avatar.is-working img').getAttribute('src')).toBe('/branding/ping-logo.png');
+    await screen.findByText(/shows a user-to-agent delegation flow/);
+    expect(container.querySelector('.chat__agent .chat__mark').getAttribute('src')).toBe('/branding/ping-logo.png');
+  });
   it('is a non-modal floating panel: closed, only the launcher shows, and it opens the panel', () => {
     const onOpen = vi.fn();
     const { rerender } = render(<ChatPanel open={false} onOpen={onOpen} config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
