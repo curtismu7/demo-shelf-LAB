@@ -97,14 +97,44 @@ describe('bounded retrieval', () => {
     const demos = [plain('c1', 'Alpha', 'an agent demo'), plain('c2', 'Beta', 'an agent demo'), plain('c3', 'Gamma', 'an agent demo'), plain('rare', 'Zulu', 'runs on aws')];
     expect(retrieveDemos(demos, {}, {}, 'agent aws')[0].topic.id).toBe('rare');
   });
-  it('a question that matches nothing gets two candidates, never the registry', () => {
+  it('a question that matches nothing gets no candidates', () => {
     const demos = Array.from({ length: 6 }, (_, i) => plain(`n${i}`, `Name ${i}`, 'text'));
-    expect(retrieveDemos(demos, {}, {}, 'hello')).toHaveLength(2);
+    expect(retrieveDemos(demos, {}, {}, 'hello')).toEqual([]);
   });
-  it('a word every demo contains, or a field name, is not a match: such a question falls back to two', () => {
-    const demos = Array.from({ length: 6 }, (_, i) => plain(`k${i}`, `Kit ${i}`, 'a shared lab'));
-    expect(retrieveDemos(demos, {}, {}, 'lab')).toHaveLength(2);
-    expect(retrieveDemos(demos, {}, {}, 'kind description tags')).toHaveLength(2);
+  it('a no-match question gets the Shelf\'s own answer, with no candidates and no model call', async () => {
+    const demos = [plain('a', 'Alpha', 'oauth'), plain('b', 'Bravo', 'mfa')];
+    const provider = fetchReply();
+    const result = await createChat({ demos, env, fetchFn: provider }).ask({ message: 'hello there' });
+    expect(provider).not.toHaveBeenCalled();
+    expect([result.status, result.body.demoIds, result.body.sources, result.body.startProposal]).toEqual([200, [], [], null]);
+    expect(result.body.answer).toMatch(/^No demo on this shelf matched/);
+  });
+  it('words found in every demo of a small shelf still send those demos, not "nothing matched"', () => {
+    const ids = (demos, q) => retrieveDemos(demos, {}, {}, q).map(({ topic }) => topic.id).sort();
+    expect(ids([plain('a', 'Alpha', 'oauth')], 'Alpha')).toEqual(['a']);
+    expect(ids([plain('a', 'Alpha', 'x'), plain('a2', 'Alpha Two', 'y')], 'Alpha')).toEqual(['a', 'a2']);
+    expect(ids([plain('p1', 'One', 'privilege gateway'), plain('p2', 'Two', 'privilege gateway'), plain('p3', 'Three', 'privilege gateway')], 'privilege gateway')).toEqual(['p1', 'p2', 'p3']);
+  });
+  it('after the Shelf\'s no-match answer, a reply such as "thanks" does not pick demos from its example topics', async () => {
+    const demos = [plain('tx', 'Token exchange', 'token exchange'), plain('gw', 'MCP gateway', 'mcp gateway'), plain('aws', 'A2A on AWS', 'a2a aws'), plain('o', 'Other', 'none')];
+    const provider = fetchReply();
+    const chat = createChat({ demos, env, fetchFn: provider });
+    const first = await chat.ask({ message: 'hello' });
+    const second = await chat.ask({ message: 'thanks', history: [{ role: 'user', content: 'hello' }, { role: 'assistant', content: first.body.answer }] });
+    expect(provider).not.toHaveBeenCalled();
+    expect(second.body.sources).toEqual([]);
+  });
+  it('a follow-up that names no demo is retrieved through the assistant\'s last answer', async () => {
+    const demos = [plain('z', 'Zulu', 'aws bedrock'), plain('a', 'Alpha', 'oauth'), plain('b', 'Bravo', 'mfa')];
+    const provider = fetchReply({ answer: '[Zulu] is ready to start.', demoIds: ['z'], proposedStart: 'z' });
+    const result = await createChat({ demos, env, fetchFn: provider }).ask({ message: 'ok, start it', history: [{ role: 'user', content: 'how long is it?' }, { role: 'assistant', content: '[Zulu] takes ten minutes.' }] });
+    expect(sentIds(provider)).toEqual(['z']);
+    expect([result.body.demoIds, result.body.startProposal]).toEqual([['z'], 'z']);
+  });
+  it('a word every demo contains, or a field name, is not a match', () => {
+    const demos = Array.from({ length: 6 }, (_, i) => plain(`k${i}`, `Kit ${i}`, 'a shared kit'));
+    expect(retrieveDemos(demos, {}, {}, 'kit')).toEqual([]);
+    expect(retrieveDemos(demos, {}, {}, 'kind description tags')).toEqual([]);
   });
   it('every tied candidate gets its own share of the documentation budget', async () => {
     const demos = ['top', 'b1', 'd1', 'z1'].map((id) => {
