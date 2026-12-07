@@ -59,7 +59,7 @@ function PickCard({ demo, onShow, onStart, startEnabled, launcherBusy, starting 
   );
 }
 
-export default function ChatPanel({ open, onOpen, onClose, config, demos, startEnabled = true, launcherBusy = false, starting = {}, cardErrors = {}, onStart, onShow }) {
+export default function ChatPanel({ open, onOpen, onClose, config, demos, presenting = false, startEnabled = true, launcherBusy = false, starting = {}, cardErrors = {}, onStart, onShow }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
@@ -156,7 +156,7 @@ export default function ChatPanel({ open, onOpen, onClose, config, demos, startE
                       <div className="chat__answer">
                         <span className="sr">Shelf assistant · {config.model}</span>
                         <p>{answerNodes(message.content, message.citations || [])}</p>
-                        {message.citations?.length > 0 && <div className="chat__picks" aria-label="Relevant apps">{message.citations.map((demo) => <PickCard key={demo.id} demo={demo} onShow={onShow} onStart={onStart} startEnabled={startEnabled} launcherBusy={launcherBusy} starting={starting} />)}</div>}
+                        {message.citations?.length > 0 && <div className="chat__picks" aria-label="Relevant apps">{message.citations.map((demo) => <PickCard key={demo.id} demo={demo} onShow={onShow} onStart={presenting ? undefined : onStart} startEnabled={startEnabled} launcherBusy={launcherBusy} starting={starting} />)}</div>}
                       </div>
                     </li>
                   ))}
@@ -167,7 +167,7 @@ export default function ChatPanel({ open, onOpen, onClose, config, demos, startE
                   </li>
                 )}
               </ol>
-              {proposed && <section className="chat__confirm" aria-label="Start demo confirmation"><strong>Start {proposed.name}?</strong><p>The assistant recommends this app. Nothing has been started yet.</p><button type="button" className="btn btn--primary btn--sm" disabled={start.disabled} title={start.reason || undefined} onClick={() => onStart(proposed.id)}>{start.label}</button>{start.reason && <p className="chat__hint">{start.reason}</p>}</section>}
+              {proposed && <section className="chat__confirm" aria-label="Start demo confirmation"><strong>Start {proposed.name}?</strong><p>The assistant recommends this app. Nothing has been started yet.</p>{presenting ? <p className="chat__hint">Present a demo does not start demos. Choose Develop &amp; test to start it.</p> : <><button type="button" className="btn btn--primary btn--sm" disabled={start.disabled} title={start.reason || undefined} onClick={() => onStart(proposed.id)}>{start.label}</button>{start.reason && <p className="chat__hint">{start.reason}</p>}</>}</section>}
               {error && <div className="chat__error" role="alert"><p>{error.message}</p><button type="button" className="btn btn--sm" disabled={pending} onClick={() => ask(error.question)}>Try again</button></div>}
               {proposed && cardErrors[proposed.id] && <div className="chat__error" role="alert"><p>{cardErrors[proposed.id]}</p></div>}
               <div ref={bottomRef} aria-hidden="true" />
