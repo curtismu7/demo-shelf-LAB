@@ -132,13 +132,29 @@ describe('bounded retrieval', () => {
     const demos = Array.from({ length: 6 }, (_, i) => plain(`n${i}`, `Name ${i}`, 'text'));
     expect(retrieveDemos(demos, {}, {}, 'hello')).toEqual([]);
   });
-  it('a no-match question gets the Shelf\'s own answer, with no candidates and no model call', async () => {
+  it('a no-match question asks the model with an empty candidate list; it can recommend nothing', async () => {
     const demos = [plain('a', 'Alpha', 'oauth'), plain('b', 'Bravo', 'mfa')];
-    const provider = fetchReply();
-    const result = await createChat({ demos, env, fetchFn: provider }).ask({ message: 'hello there' });
-    expect(provider).not.toHaveBeenCalled();
+    const provider = fetchReply({ answer: 'Nothing here matched. Try [Alpha] or ask about a protocol.', demoIds: ['a'], proposedStart: 'a' });
+    const result = await createChat({ demos, env, fetchFn: provider }).ask({ message: 'hello there, start something' });
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(sentIds(provider)).toEqual([]);
+    expect(JSON.parse(provider.mock.calls[0][1].body).messages[0].content).toContain('When the candidate list is empty');
     expect([result.status, result.body.demoIds, result.body.sources, result.body.startProposal]).toEqual([200, [], [], null]);
-    expect(result.body.answer).toMatch(/^No demo on this shelf matched/);
+    // A name the model wrote anyway is plain text, not a [citation].
+    expect(result.body.answer).toBe('Nothing here matched. Try Alpha or ask about a protocol.');
+  });
+  it('nested brackets leave no [Name] behind, so the next turn cannot pick it up; with candidates brackets stay', async () => {
+    const demos = [plain('a', 'Alpha', 'oauth'), plain('b', 'Bravo', 'mfa')];
+    const nested = fetchReply({ answer: 'Try [[Alpha]] or x[[Bravo]].', demoIds: [] });
+    const chat = createChat({ demos, env, fetchFn: nested });
+    const first = await chat.ask({ message: 'hello' });
+    expect(first.body.answer).toBe('Try Alpha or xBravo.');
+    await chat.ask({ message: 'ok, start it', history: [{ role: 'user', content: 'hello' }, { role: 'assistant', content: first.body.answer }] });
+    const context = JSON.parse(nested.mock.calls[1][1].body).messages[1].content;
+    expect(JSON.parse(context.slice(context.indexOf('\n') + 1))).toEqual([]);
+    // A question that does match keeps the model's [Name] citations untouched.
+    const matched = await createChat({ demos, env, fetchFn: fetchReply({ answer: '[Alpha] suits this demo.', demoIds: ['a'] }) }).ask({ message: 'oauth' });
+    expect([matched.body.answer, matched.body.demoIds]).toEqual(['[Alpha] suits this demo.', ['a']]);
   });
   it('words found in every demo of a small shelf still send those demos, not "nothing matched"', () => {
     const ids = (demos, q) => retrieveDemos(demos, {}, {}, q).map(({ topic }) => topic.id).sort();
@@ -146,13 +162,17 @@ describe('bounded retrieval', () => {
     expect(ids([plain('a', 'Alpha', 'x'), plain('a2', 'Alpha Two', 'y')], 'Alpha')).toEqual(['a', 'a2']);
     expect(ids([plain('p1', 'One', 'privilege gateway'), plain('p2', 'Two', 'privilege gateway'), plain('p3', 'Three', 'privilege gateway')], 'privilege gateway')).toEqual(['p1', 'p2', 'p3']);
   });
-  it('after the Shelf\'s no-match answer, a reply such as "thanks" does not pick demos from its example topics', async () => {
+  it('after a no-match answer, a reply such as "thanks" does not pick up demos the model named in it', async () => {
     const demos = [plain('tx', 'Token exchange', 'token exchange'), plain('gw', 'MCP gateway', 'mcp gateway'), plain('aws', 'A2A on AWS', 'a2a aws'), plain('o', 'Other', 'none')];
-    const provider = fetchReply();
+    const provider = fetchReply({ answer: 'No match. Try [Token exchange] or [MCP gateway].', demoIds: [] });
     const chat = createChat({ demos, env, fetchFn: provider });
     const first = await chat.ask({ message: 'hello' });
     const second = await chat.ask({ message: 'thanks', history: [{ role: 'user', content: 'hello' }, { role: 'assistant', content: first.body.answer }] });
-    expect(provider).not.toHaveBeenCalled();
+    expect(provider).toHaveBeenCalledTimes(2);
+    for (const call of [0, 1]) {
+      const context = JSON.parse(provider.mock.calls[call][1].body).messages[1].content;
+      expect(JSON.parse(context.slice(context.indexOf('\n') + 1))).toEqual([]);
+    }
     expect(second.body.sources).toEqual([]);
   });
   it('a follow-up that names no demo is retrieved through the assistant\'s last answer', async () => {
