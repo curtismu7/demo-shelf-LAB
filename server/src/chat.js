@@ -166,11 +166,12 @@ export function createChat({ demos, catalog, tags = {}, env = process.env, fetch
     try { input = parseConversation(body); } catch { return { status: 400, body: { error: 'bad-chat-request', message: `One message up to ${MAX_MESSAGE} characters and at most ${MAX_HISTORY} short history turns.` } }; }
     const previousUser = [...input.history].reverse().find((m) => m.role === 'user')?.content || '';
     const question = `${previousUser} ${input.message}`;
-    // A follow-up such as "ok, start it" names no demo: retrieve again with the assistant's last answer, which names
-    // its picks in brackets.
+    // A follow-up such as "ok, start it" names no demo: retrieve again with the [Demo Name]s the assistant's last
+    // answer picked. Only the bracketed names, so the Shelf's own no-match line (which has none) brings back nothing.
     const lastAnswer = [...input.history].reverse().find((m) => m.role === 'assistant')?.content || '';
+    const picked = [...lastAnswer.matchAll(/\[([^\]\n]{1,120})\]/g)].map((m) => m[1]).join(' ');
     let found = retrieveDemos(demos, catalog, tags, question);
-    if (!found.length && lastAnswer) found = retrieveDemos(demos, catalog, tags, `${lastAnswer} ${question}`);
+    if (!found.length && picked) found = retrieveDemos(demos, catalog, tags, `${picked} ${question}`);
     const selected = found.map(({ topic }) => topic);
     // Nothing matched: the Shelf says so itself. No candidates and no model call, so nothing unsourced is recommended.
     if (!selected.length) return { status: 200, body: { schema: 'shelf-chat/1', answer: NO_MATCH, demoIds: [], startProposal: null, sources: [], missingDocumentation: [] } };

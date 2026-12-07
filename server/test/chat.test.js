@@ -115,6 +115,15 @@ describe('bounded retrieval', () => {
     expect(ids([plain('a', 'Alpha', 'x'), plain('a2', 'Alpha Two', 'y')], 'Alpha')).toEqual(['a', 'a2']);
     expect(ids([plain('p1', 'One', 'privilege gateway'), plain('p2', 'Two', 'privilege gateway'), plain('p3', 'Three', 'privilege gateway')], 'privilege gateway')).toEqual(['p1', 'p2', 'p3']);
   });
+  it('after the Shelf\'s no-match answer, a reply such as "thanks" does not pick demos from its example topics', async () => {
+    const demos = [plain('tx', 'Token exchange', 'token exchange'), plain('gw', 'MCP gateway', 'mcp gateway'), plain('aws', 'A2A on AWS', 'a2a aws'), plain('o', 'Other', 'none')];
+    const provider = fetchReply();
+    const chat = createChat({ demos, env, fetchFn: provider });
+    const first = await chat.ask({ message: 'hello' });
+    const second = await chat.ask({ message: 'thanks', history: [{ role: 'user', content: 'hello' }, { role: 'assistant', content: first.body.answer }] });
+    expect(provider).not.toHaveBeenCalled();
+    expect(second.body.sources).toEqual([]);
+  });
   it('a follow-up that names no demo is retrieved through the assistant\'s last answer', async () => {
     const demos = [plain('z', 'Zulu', 'aws bedrock'), plain('a', 'Alpha', 'oauth'), plain('b', 'Bravo', 'mfa')];
     const provider = fetchReply({ answer: '[Zulu] is ready to start.', demoIds: ['z'], proposedStart: 'z' });
