@@ -486,7 +486,16 @@ export function createApp({ demos: registry, catalog, tags, catalogTags = {}, al
   if (allowStart) app.use('/api', createControlRouter({ express, getDemos: () => registry, proxyAliases, onChange: (id) => { poller.invalidate(); install.invalidate(id); runningForget(); }, exec, fileExists, agent, inDocker, shelfDir, demoRoot, lastRunning, networkLimit, maxRunningDemos }));
   // Chat can recommend, never dispatch. Every confirmed Start still uses the guarded control router above.
   // The chat reads the shared settings file too (SHELF_SHARED_ENV in Docker), for the POLARIS_LLM_* values.
-  registerChatRoutes(app, chat || createChat({ demos: registry, catalog, tags, env: sharedEnv(process.env, process.env.SHELF_SHARED_ENV) }), { inDocker });
+  // Running before installed breaks ties among equally good chat candidates: the poller's and installer's cached answers.
+  const getAvailability = async () => {
+    const results = await poller.get();
+    const inst = install.snapshot();
+    return new Map(demos.map((d) => {
+      const s = results[d.id];
+      return [d.id, s && s.state !== 'down' && s.reason !== 'not-polled' ? 2 : installOf(d, s, inst.map).install === 'installed' ? 1 : 0];
+    }));
+  };
+  registerChatRoutes(app, chat || createChat({ demos: registry, catalog, tags, env: sharedEnv(process.env, process.env.SHELF_SHARED_ENV), getAvailability }), { inDocker });
 
   // Gateway target switch (owner tool). Same caller guards as Start / Stop: loopback + same-origin.
   // The heavy lifting always runs on the host: host-run does it here; the containerised shelf asks

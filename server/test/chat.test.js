@@ -93,6 +93,32 @@ describe('bounded retrieval', () => {
     const demos = [...Array.from({ length: 8 }, (_, i) => plain(`t${i}`, `Tied ${i}`, 'shared word bedrock')), plain('o1', 'Other', 'none'), plain('o2', 'Else', 'none')];
     expect(retrieveDemos(demos, {}, {}, 'bedrock')).toHaveLength(5);
   });
+  describe('a tie wider than five is cut by stronger signals than the name', () => {
+    // Eight demos that tie on score, with two that do not match, so the word is not in every demo.
+    const tied = (over = {}) => [...Array.from({ length: 8 }, (_, i) => ({ ...plain(`t${i}`, `Aa ${i}`, 'about bedrock'), ...(over[i] || {}) })), plain('o1', 'Other', 'none'), plain('o2', 'Else', 'none')];
+    const ids = (demos, availability) => retrieveDemos(demos, {}, {}, 'bedrock', availability).map(({ topic }) => topic.id);
+    it('more occurrences of the word first', () => {
+      expect(ids(tied({ 7: { description: 'bedrock on bedrock' } }))[0]).toBe('t7');
+    });
+    it('then a word in a tag or the catalog summary', () => {
+      const tags = { groups: [{ tags: [{ id: 'bedrock', label: 'bedrock' }] }] };
+      const demos = tied({ 6: { description: 'about it', tags: ['bedrock'] } });
+      expect(retrieveDemos(demos, {}, tags, 'bedrock').map(({ topic }) => topic.id)[0]).toBe('t6');
+    });
+    it('then running before installed before neither; the name only when all of that is equal', () => {
+      expect(ids(tied(), new Map([['t7', 2], ['t6', 1]])).slice(0, 3)).toEqual(['t7', 't6', 't0']);
+      expect(ids(tied())).toEqual(['t0', 't1', 't2', 't3', 't4']);
+    });
+    it('the chat asks for availability, and ranks without it when that fails', async () => {
+      const demos = tied();
+      const provider = fetchReply({ demoIds: [] });
+      await createChat({ demos, env, fetchFn: provider, getAvailability: async () => new Map([['t5', 2]]) }).ask({ message: 'bedrock' });
+      expect(sentIds(provider)[0]).toBe('t5');
+      const again = fetchReply({ demoIds: [] });
+      const result = await createChat({ demos, env, fetchFn: again, getAvailability: async () => { throw new Error('agent down'); } }).ask({ message: 'bedrock' });
+      expect([result.status, sentIds(again)[0]]).toEqual([200, 't0']);
+    });
+  });
   it('a rare word outweighs a word most demos share', () => {
     const demos = [plain('c1', 'Alpha', 'an agent demo'), plain('c2', 'Beta', 'an agent demo'), plain('c3', 'Gamma', 'an agent demo'), plain('rare', 'Zulu', 'runs on aws')];
     expect(retrieveDemos(demos, {}, {}, 'agent aws')[0].topic.id).toBe('rare');
@@ -234,6 +260,27 @@ describe('model boundary', () => {
 describe('HTTP integration', () => {
   const one = demo('a', 'Alpha', { url: 'http://localhost:4500', healthPath: '/api/health' });
   const app = (over = {}) => createApp({ demos: [one], catalog: { items: [] }, chat: createChat({ demos: [one], fetchFn: fetchReply(), ...over }), wait: async () => {} });
+  it('the app\'s own chat ranks a running demo first inside a tie, from the poller\'s answer', async () => {
+    vi.stubEnv('SHELF_CHAT_URL', 'https://llm.example/v1/chat/completions');
+    vi.stubEnv('SHELF_CHAT_MODEL', 'grounded-model');
+    const tiedDemos = ['a', 'b', 'c'].map((id, i) => ({ ...demo(id, `Tied ${id}`, { url: `http://localhost:${4600 + i}`, healthPath: '/api/health', description: 'about bedrock' }), catalogId: null, tags: [] }));
+    const others = ['x', 'y'].map((id, i) => ({ ...demo(id, `Other ${id}`, { url: `http://localhost:${4610 + i}`, healthPath: '/api/health', description: 'none' }), catalogId: null, tags: [] }));
+    const calls = [];
+    const fetchFn = vi.fn(async (url, init = {}) => {
+      if (String(url).startsWith('https://llm.example')) { calls.push(JSON.parse(init.body)); return new Response(JSON.stringify(reply({ demoIds: [] })), { status: 200 }); }
+      // Only c answers its health check: it is the running one.
+      if (String(url).startsWith('http://localhost:4602')) return new Response(JSON.stringify({ status: 'ok' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      throw new Error('down');
+    });
+    vi.stubGlobal('fetch', fetchFn);
+    try {
+      const a = createApp({ demos: [...tiedDemos, ...others], catalog: { items: [] }, fetchFn, wait: async () => {} });
+      const response = await request(a).post('/api/chat').set('Host', 'localhost:4400').set('Origin', 'http://localhost:4400').send({ message: 'bedrock' });
+      expect(response.status).toBe(200);
+      const context = calls[0].messages[1].content;
+      expect(JSON.parse(context.slice(context.indexOf('\n') + 1)).map((d) => d.id)[0]).toBe('c');
+    } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
+  });
   it('reports configuration without a secret and answers same-origin chat', async () => {
     const a = app({ env });
     const config = await request(a).get('/api/chat/config').set('Host', 'localhost:4400');

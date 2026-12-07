@@ -73,7 +73,10 @@ const TIE_CAP = 5;
 // position. When the only words that match are in every demo, the demos that contain them all go in if there are
 // no more than TIE_CAP of them (a small shelf), so "matched everything" is not reported as "matched nothing". A
 // question that matches nothing gets no candidates, never two demos picked by their names' alphabetical order.
-export function retrieveDemos(demos, catalog, tags, question) {
+// Inside a tie the order is: more occurrences of the words, then words in a tag or the catalog summary, then running
+// before installed before neither (availability: id -> 2 | 1 | 0), and the name only when all of that is equal.
+const count = (text, term) => { let n = 0; for (let i = text.indexOf(term); i !== -1; i = text.indexOf(term, i + term.length)) n += 1; return n; };
+export function retrieveDemos(demos, catalog, tags, question, availability = new Map()) {
   const labels = new Map((tags?.groups || []).flatMap((group) => group.tags.map((tag) => [tag.id, tag])));
   const terms = tokens(question);
   const docs = demos.filter((demo) => demo.where !== 'mock').map((demo) => {
@@ -81,22 +84,28 @@ export function retrieveDemos(demos, catalog, tags, question) {
     // The text of the demo's values only: field names such as "kind" or "description" are not words to match.
     const values = [];
     JSON.stringify({ ...topic, composeFile: undefined }, (key, val) => { if (typeof val === 'string') values.push(val); return val; });
-    return { topic, name: `${demo.id} ${demo.name}`.toLowerCase(), desc: values.join(' ').toLowerCase() };
+    const strong = [...topic.tags, ...topic.catalog.flatMap((row) => [row.summary, row.oneLiner])].filter((v) => typeof v === 'string').join(' ').toLowerCase();
+    return { topic, name: `${demo.id} ${demo.name}`.toLowerCase(), desc: values.join(' ').toLowerCase(), strong };
   });
   const weight = new Map(terms.map((term) => {
     const found = docs.filter((d) => d.name.includes(term) || d.desc.includes(term)).length;
     // log(N / df): 0 for a word every demo contains, so such a word cannot rank one demo above another.
     return [term, found ? Math.log(docs.length / found) : 0];
   }));
-  const ranked = docs.map(({ topic, name, desc }) => {
+  const ranked = docs.map(({ topic, name, desc, strong }) => {
     let score = 0;
     let hits = 0;
+    let times = 0;
+    let tagged = 0;
     for (const term of terms) {
       const w = name.includes(term) ? 8 : desc.includes(term) ? 2 : 0;
-      if (w) { score += w * weight.get(term); hits += 1; }
+      if (!w) continue;
+      score += w * weight.get(term); hits += 1;
+      times += count(name, term) + count(desc, term);
+      if (strong.includes(term)) tagged += 1;
     }
-    return { topic, score: Math.round(score * 1000) / 1000, hits };
-  }).sort((a, b) => b.score - a.score || b.hits - a.hits || a.topic.name.localeCompare(b.topic.name));
+    return { topic, score: Math.round(score * 1000) / 1000, hits, times, tagged, up: availability.get(topic.id) || 0 };
+  }).sort((a, b) => b.score - a.score || b.hits - a.hits || b.times - a.times || b.tagged - a.tagged || b.up - a.up || a.topic.name.localeCompare(b.topic.name));
   const matched = ranked.filter((r) => r.score > 0);
   if (!matched.length) {
     const found = ranked.filter((r) => r.hits > 0);
@@ -157,7 +166,18 @@ async function readDemoDocs(demo, budget = MAX_DOCS) {
   return { documentation: excerpts.length ? 'local' : 'unavailable', excerpts, bytesRead: total };
 }
 
-export function createChat({ demos, catalog, tags = {}, env = process.env, fetchFn = fetch } = {}) {
+// getAvailability (optional): resolves to Map id -> 2 running, 1 installed. Only a tie-breaker, so a slow or failed
+// answer is skipped after a second and the chat ranks without it.
+async function availabilityOf(getAvailability) {
+  if (!getAvailability) return new Map();
+  let timer;
+  try {
+    const result = await Promise.race([Promise.resolve().then(getAvailability), new Promise((resolve) => { timer = setTimeout(() => resolve(null), 1000); })]);
+    return result instanceof Map ? result : new Map();
+  } catch { return new Map(); } finally { clearTimeout(timer); }
+}
+
+export function createChat({ demos, catalog, tags = {}, env = process.env, fetchFn = fetch, getAvailability } = {}) {
   const settings = chatSettings(env);
   const config = () => ({ configured: settings.configured, model: settings.configured ? settings.model : null, ...(settings.configured ? { provider: settings.provider } : {}), reason: settings.reason || null });
   async function ask(body) {
@@ -170,8 +190,9 @@ export function createChat({ demos, catalog, tags = {}, env = process.env, fetch
     // answer picked. Only the bracketed names, so the Shelf's own no-match line (which has none) brings back nothing.
     const lastAnswer = [...input.history].reverse().find((m) => m.role === 'assistant')?.content || '';
     const picked = [...lastAnswer.matchAll(/\[([^\]\n]{1,120})\]/g)].map((m) => m[1]).join(' ');
-    let found = retrieveDemos(demos, catalog, tags, question);
-    if (!found.length && picked) found = retrieveDemos(demos, catalog, tags, `${picked} ${question}`);
+    const availability = await availabilityOf(getAvailability);
+    let found = retrieveDemos(demos, catalog, tags, question, availability);
+    if (!found.length && picked) found = retrieveDemos(demos, catalog, tags, `${picked} ${question}`, availability);
     const selected = found.map(({ topic }) => topic);
     // Nothing matched: the Shelf says so itself. No candidates and no model call, so nothing unsourced is recommended.
     if (!selected.length) return { status: 200, body: { schema: 'shelf-chat/1', answer: NO_MATCH, demoIds: [], startProposal: null, sources: [], missingDocumentation: [] } };
