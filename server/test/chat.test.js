@@ -78,6 +78,29 @@ describe('bounded retrieval', () => {
     expect(result.map(({ topic }) => topic.id)).not.toContain('m');
     expect(result[0].topic.name).toContain('Alpha'); // paths stay only in the process for bounded doc reads
   });
+  const plain = (id, name, description) => ({ id, name, description, catalogId: null, tags: [], composeFile: `/apps/${id}/docker-compose.yml` });
+  const sentIds = (provider) => {
+    const context = JSON.parse(provider.mock.calls[0][1].body).messages[1].content;
+    return JSON.parse(context.slice(context.indexOf('\n') + 1)).map((c) => c.id);
+  };
+  it('keeps every demo tied with the third place instead of cutting the tie alphabetically', async () => {
+    const demos = [plain('top', 'Top', 'a2a over aws'), plain('d1', 'Delta', 'a2a hops'), plain('b1', 'Bravo', 'a2a chain'), plain('z1', 'Zulu', 'a2a calls'), plain('x', 'Other', 'nothing here')];
+    const provider = fetchReply({ demoIds: [] });
+    await createChat({ demos, env, fetchFn: provider }).ask({ message: 'I want A2A using AWS' });
+    expect(sentIds(provider).sort()).toEqual(['b1', 'd1', 'top', 'z1']);
+  });
+  it('caps a wide tie at five candidates', () => {
+    const demos = Array.from({ length: 8 }, (_, i) => plain(`t${i}`, `Tied ${i}`, 'shared word bedrock'));
+    expect(retrieveDemos(demos, {}, {}, 'bedrock')).toHaveLength(5);
+  });
+  it('a rare word outweighs a word most demos share', () => {
+    const demos = [plain('c1', 'Alpha', 'an agent demo'), plain('c2', 'Beta', 'an agent demo'), plain('c3', 'Gamma', 'an agent demo'), plain('rare', 'Zulu', 'runs on aws')];
+    expect(retrieveDemos(demos, {}, {}, 'agent aws')[0].topic.id).toBe('rare');
+  });
+  it('a question that matches nothing gets two candidates, never the registry', () => {
+    const demos = Array.from({ length: 6 }, (_, i) => plain(`n${i}`, `Name ${i}`, 'text'));
+    expect(retrieveDemos(demos, {}, {}, 'hello')).toHaveLength(2);
+  });
   it('sends only selected public metadata and bounded local docs, never local .env or a whole repo', async () => {
     const root = temp(); dirs.push(root);
     const d = demo('a', 'Alpha', { composeFile: path.join(root, 'docker-compose.yml') });
