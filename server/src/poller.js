@@ -158,6 +158,11 @@ export function createPoller({ getDemos, fetchFn = fetch, timeoutMs = TIMEOUT_MS
       }
       return (await run()).byId;
     },
+    // The cached answer without waiting (null when there is none); a missing or old cache starts a poll behind it.
+    peek() {
+      if (!cache || now() - cache.at >= CACHE_MS) behind();
+      return cache && now() - cache.at < MAX_STALE_MS ? cache.byId : null;
+    },
     refresh,
     invalidate() { cache = null; inflight = null; generation++; },
     stop() { if (timer) clearInterval(timer); timer = null; },

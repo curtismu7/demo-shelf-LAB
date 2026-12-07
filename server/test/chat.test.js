@@ -105,6 +105,11 @@ describe('bounded retrieval', () => {
       const demos = tied({ 6: { description: 'about it', tags: ['bedrock'] } });
       expect(retrieveDemos(demos, {}, tags, 'bedrock').map(({ topic }) => topic.id)[0]).toBe('t6');
     });
+    it('counts whole words only: "auth" inside "OAuth" is not an occurrence or a tag hit', () => {
+      const tags = { groups: [{ tags: [{ id: 'oauth', label: 'OAuth' }] }] };
+      const demos = [...Array.from({ length: 8 }, (_, i) => ({ ...plain(`t${i}`, `Aa ${i}`, 'about auth'), ...(i === 6 ? { tags: ['oauth'] } : {}) })), plain('o1', 'Other', 'none'), plain('o2', 'Else', 'none')];
+      expect(retrieveDemos(demos, {}, tags, 'auth').map(({ topic }) => topic.id)[0]).toBe('t0');
+    });
     it('then running before installed before neither; the name only when all of that is equal', () => {
       expect(ids(tied(), new Map([['t7', 2], ['t6', 1]])).slice(0, 3)).toEqual(['t7', 't6', 't0']);
       expect(ids(tied())).toEqual(['t0', 't1', 't2', 't3', 't4']);
@@ -263,6 +268,9 @@ describe('HTTP integration', () => {
   it('the app\'s own chat ranks a running demo first inside a tie, from the poller\'s answer', async () => {
     vi.stubEnv('SHELF_CHAT_URL', 'https://llm.example/v1/chat/completions');
     vi.stubEnv('SHELF_CHAT_MODEL', 'grounded-model');
+    vi.stubEnv('SHELF_SHARED_ENV', '');
+    vi.stubEnv('POLARIS_LLM_BASE_URL', '');
+    vi.stubEnv('POLARIS_LLM_VIRTUAL_KEY', '');
     const tiedDemos = ['a', 'b', 'c'].map((id, i) => ({ ...demo(id, `Tied ${id}`, { url: `http://localhost:${4600 + i}`, healthPath: '/api/health', description: 'about bedrock' }), catalogId: null, tags: [] }));
     const others = ['x', 'y'].map((id, i) => ({ ...demo(id, `Other ${id}`, { url: `http://localhost:${4610 + i}`, healthPath: '/api/health', description: 'none' }), catalogId: null, tags: [] }));
     const calls = [];
@@ -275,6 +283,8 @@ describe('HTTP integration', () => {
     vi.stubGlobal('fetch', fetchFn);
     try {
       const a = createApp({ demos: [...tiedDemos, ...others], catalog: { items: [] }, fetchFn, wait: async () => {} });
+      // The chat reads the poller's cache and never waits for it: the shelf page has polled first.
+      await request(a).get('/api/shelf').set('Host', 'localhost:4400');
       const response = await request(a).post('/api/chat').set('Host', 'localhost:4400').set('Origin', 'http://localhost:4400').send({ message: 'bedrock' });
       expect(response.status).toBe(200);
       const context = calls[0].messages[1].content;

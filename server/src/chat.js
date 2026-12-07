@@ -75,7 +75,8 @@ const TIE_CAP = 5;
 // question that matches nothing gets no candidates, never two demos picked by their names' alphabetical order.
 // Inside a tie the order is: more occurrences of the words, then words in a tag or the catalog summary, then running
 // before installed before neither (availability: id -> 2 | 1 | 0), and the name only when all of that is equal.
-const count = (text, term) => { let n = 0; for (let i = text.indexOf(term); i !== -1; i = text.indexOf(term, i + term.length)) n += 1; return n; };
+// Whole words only for the tie-breakers: "auth" is not counted inside "oauth".
+const count = (text, term) => (text.match(new RegExp(`(?<![a-z0-9])${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`, 'g')) || []).length;
 export function retrieveDemos(demos, catalog, tags, question, availability = new Map()) {
   const labels = new Map((tags?.groups || []).flatMap((group) => group.tags.map((tag) => [tag.id, tag])));
   const terms = tokens(question);
@@ -83,7 +84,8 @@ export function retrieveDemos(demos, catalog, tags, question, availability = new
     const topic = topicInfo(demo, catalog, labels);
     // The text of the demo's values only: field names such as "kind" or "description" are not words to match.
     const values = [];
-    JSON.stringify({ ...topic, composeFile: undefined }, (key, val) => { if (typeof val === 'string') values.push(val); return val; });
+    // id and name are matched (and counted) through `name` below, so they are not in the text a second time.
+    JSON.stringify({ ...topic, id: undefined, name: undefined, composeFile: undefined }, (key, val) => { if (typeof val === 'string') values.push(val); return val; });
     const strong = [...topic.tags, ...topic.catalog.flatMap((row) => [row.summary, row.oneLiner])].filter((v) => typeof v === 'string').join(' ').toLowerCase();
     return { topic, name: `${demo.id} ${demo.name}`.toLowerCase(), desc: values.join(' ').toLowerCase(), strong };
   });
@@ -102,7 +104,7 @@ export function retrieveDemos(demos, catalog, tags, question, availability = new
       if (!w) continue;
       score += w * weight.get(term); hits += 1;
       times += count(name, term) + count(desc, term);
-      if (strong.includes(term)) tagged += 1;
+      if (count(strong, term)) tagged += 1;
     }
     return { topic, score: Math.round(score * 1000) / 1000, hits, times, tagged, up: availability.get(topic.id) || 0 };
   }).sort((a, b) => b.score - a.score || b.hits - a.hits || b.times - a.times || b.tagged - a.tagged || b.up - a.up || a.topic.name.localeCompare(b.topic.name));
