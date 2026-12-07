@@ -1902,13 +1902,13 @@
    "pingProducts": []
   },
   {
-   "id": "aeroguard-agent-governance-lab",
-   "name": "AeroGuard Agent Governance Demo Lab",
+   "id": "pingair-agent-governance-lab",
+   "name": "PingAir Agent Governance Demo Lab",
    "kind": "Demo",
-   "description": "Built for the AeroGuard agentic-AI briefing: Ping governs the agent-facing front end (identity, privilege, authorize, risk-based HITL, audit) over the simulated HIVE back-end split. 87 use cases, movie reel, 11 attack scenarios, lab-family hand-offs. Mock runs offline.",
+   "description": "Built for the PingAir agentic-AI briefing: Ping governs the agent-facing front end (identity, privilege, authorize, risk-based HITL, audit) over the simulated HIVE back-end split. 87 use cases, movie reel, 11 attack scenarios, lab-family hand-offs. Mock runs offline.",
    "url": "http://localhost:7814",
    "healthPath": "/api/health",
-   "composeFile": "aeroguard-agent-governance-LAB/docker-compose.yml",
+   "composeFile": "pingair-agent-governance-LAB/docker-compose.yml",
    "composeOverlays": [],
    "notes": "Host-run: ./scripts/run.sh (port 7814). Docker: HOST_PORT=7814 docker compose up --build -d (published on 127.0.0.1 only). Mock needs no tenant and no credentials. Settings: the app's own .env beside docker-compose.yml (copy .env.example; Docker takes named values from it by substitution, never env_file). Real works in Docker from the app's .env, and on the host: it is available whenever the full-Real settings are set in that .env (no opt-in; AAG_ALLOW_LIVE=0 turns it off), and makes two real calls to one PingOne environment. With no .env Real is disabled and its tooltip says what to fill in. Live is UNVERIFIED (owner runs it). No catalog id yet: the owner assigns one with the board row.",
    "tags": [
@@ -1920,7 +1920,7 @@
     "real"
    ],
    "where": "installed",
-   "repo": "https://github.com/curtismu7/aeroguard-agent-governance-lab",
+   "repo": "https://github.com/curtismu7/pingair-agent-governance-LAB",
    "port": "7814",
    "addedAt": "2026-11-15",
    "pingProducts": []
@@ -2260,15 +2260,15 @@
    "pingProducts": []
   },
   {
-   "id": "meridian-air-lab",
+   "id": "pingair-airline-lab",
    "addedAt": "2026-11-21T16:24:19Z",
-   "name": "Meridian Air LAB",
+   "name": "PingAir Airlines LAB",
    "catalogId": "D1",
    "kind": "Demo",
    "description": "The Airline That Runs on Agents: the Agentic Trust Control Plane as one airline day. 11 chat-first scenes: MCP booking, LLM routing, A2A from AgentCore, agent badges, CIBA+PingID refund, AI Guard vs prompt injection, fine-grained authz, governance, credential broker, ES audit. Mock runs offline.",
    "url": "http://127.0.0.1:7832",
    "healthPath": "/api/health",
-   "composeFile": "meridian-air-LAB/docker-compose.yml",
+   "composeFile": "pingair-airline-LAB/docker-compose.yml",
    "composeOverlays": [],
    "notes": "Host-run: ./scripts/run.sh (port 7832). Docker: HOST_PORT=7832 docker compose up --build -d (published on 127.0.0.1 only). Mock needs no tenant and no credentials. Settings: the app's own .env beside docker-compose.yml (copy .env.example; MA_* names). Real mode is owner-run and unverified here. Fork of customer-agent-LAB with the catalog replaced by the 11 airline scenes. Shelf catalog id D1 (PingOne Privilege, AI gateway).",
    "tags": [
@@ -2279,7 +2279,7 @@
     "real"
    ],
    "where": "installed",
-   "repo": "https://github.com/curtismu7/meridian-air-LAB"
+   "repo": "https://github.com/curtismu7/pingair-airline-LAB"
   },
   {
    "id": "ciba-approval-sequence",
