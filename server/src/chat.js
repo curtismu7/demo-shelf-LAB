@@ -7,7 +7,7 @@ const MAX_HISTORY = 8;
 const MAX_DOCS = 12000;
 const DOC_FILE = 6000;
 const MODEL_ANSWER = 2000;
-const STOP = new Set(['about', 'after', 'also', 'and', 'are', 'can', 'demo', 'demos', 'find', 'for', 'from', 'have', 'help', 'how', 'into', 'that', 'the', 'this', 'use', 'using', 'want', 'what', 'which', 'with', 'you', 'your']);
+const STOP = new Set(['an', 'as', 'at', 'be', 'by', 'do', 'if', 'in', 'is', 'it', 'me', 'my', 'of', 'on', 'or', 'so', 'to', 'up', 'we', 'about', 'after', 'also', 'and', 'are', 'can', 'demo', 'demos', 'find', 'give', 'lab', 'labs', 'like', 'need', 'show', 'something', 'for', 'from', 'have', 'help', 'how', 'into', 'that', 'the', 'this', 'use', 'using', 'want', 'what', 'which', 'with', 'you', 'your']);
 const tokens = (text) => [...new Set(String(text).toLowerCase().match(/[a-z0-9][a-z0-9.-]+/g) || [])].filter((t) => t.length > 1 && !STOP.has(t));
 
 // An explicit SHELF_CHAT_* endpoint wins. Otherwise, when the shared settings file has both POLARIS_LLM_*
@@ -75,11 +75,15 @@ export function retrieveDemos(demos, catalog, tags, question) {
   const terms = tokens(question);
   const docs = demos.filter((demo) => demo.where !== 'mock').map((demo) => {
     const topic = topicInfo(demo, catalog, labels);
-    return { topic, name: `${demo.id} ${demo.name}`.toLowerCase(), desc: JSON.stringify({ ...topic, composeFile: undefined }).toLowerCase() };
+    // The text of the demo's values only: field names such as "kind" or "description" are not words to match.
+    const values = [];
+    JSON.stringify({ ...topic, composeFile: undefined }, (key, val) => { if (typeof val === 'string') values.push(val); return val; });
+    return { topic, name: `${demo.id} ${demo.name}`.toLowerCase(), desc: values.join(' ').toLowerCase() };
   });
   const weight = new Map(terms.map((term) => {
     const found = docs.filter((d) => d.name.includes(term) || d.desc.includes(term)).length;
-    return [term, found ? Math.log(1 + docs.length / found) : 0];
+    // log(N / df): 0 for a word every demo contains, so such a word decides nothing.
+    return [term, found ? Math.log(docs.length / found) : 0];
   }));
   const ranked = docs.map(({ topic, name, desc }) => {
     let score = 0;
@@ -158,10 +162,11 @@ export function createChat({ demos, catalog, tags = {}, env = process.env, fetch
     const question = `${previousUser} ${input.message}`;
     const selected = retrieveDemos(demos, catalog, tags, question).map(({ topic }) => topic);
     const evidence = [];
-    let docBudget = MAX_DOCS;
+    // Each candidate gets an equal share of the documentation budget, so a tied candidate late in the list is not
+    // left without excerpts because the first ones used it up.
+    const share = Math.floor(MAX_DOCS / Math.max(1, selected.length));
     for (const demo of selected) {
-      const docs = await readDemoDocs(demo, docBudget);
-      docBudget -= docs.bytesRead;
+      const docs = await readDemoDocs(demo, share);
       const { bytesRead, ...withoutBytes } = docs;
       evidence.push({ ...demo, ...withoutBytes });
     }
