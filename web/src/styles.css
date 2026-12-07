@@ -799,3 +799,5 @@ details.menu[open] .menu__chevron { transform: rotate(180deg); }
 
 /* Find a demo is an agent: the sparkles mark says so at a glance (owner, 2026-12-07). */
 .btn__ai { font-size: 1rem; line-height: 1; }
+/* The floating launcher carries the same AI mark as the header button, as a corner badge on the chat bubble. */
+.chat-launcher__ai { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 14px; line-height: 1; box-shadow: 0 1px 3px var(--shadow-ink); }

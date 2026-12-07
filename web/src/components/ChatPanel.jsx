@@ -124,7 +124,7 @@ export default function ChatPanel({ open, onOpen, onClose, config, demos, presen
 
   return (
     <>
-      {!open && <button type="button" className="chat-launcher" onClick={onOpen} aria-label="Open the assistant: find a demo" title="Find a demo" data-testid="chat-launcher"><Icon name="chat" size={24} /></button>}
+      {!open && <button type="button" className="chat-launcher" onClick={onOpen} aria-label="Open Find a demo (AI agent)" title="An AI agent that finds the right demo to run or learn from" data-testid="chat-launcher"><Icon name="chat" size={24} /><span className="chat-launcher__ai" aria-hidden="true">✨</span></button>}
       <aside ref={panelRef} className={`chat${full ? " chat--full" : ""}`} hidden={!open} role="dialog" aria-modal="false" aria-label="Demo Shelf assistant" style={where} data-testid="chat-panel"
         onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); if (!pending) onClose(); } }}>
         <div className="chat__bar" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>

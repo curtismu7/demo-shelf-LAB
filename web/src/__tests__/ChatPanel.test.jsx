@@ -82,6 +82,14 @@ describe('Shelf assistant', () => {
     await screen.findByText(/shows a user-to-agent delegation flow/);
     expect(container.querySelector('.chat__agent .chat__mark').getAttribute('src')).toBe('/branding/ping-logo.png');
   });
+  it('the floating launcher carries the AI mark and says it opens an AI agent', () => {
+    render(<ChatPanel open={false} onOpen={vi.fn()} config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
+    const launcher = screen.getByTestId('chat-launcher');
+    expect(launcher).toHaveAccessibleName('Open Find a demo (AI agent)');
+    expect(launcher.querySelector('.chat-launcher__ai')).toHaveTextContent('✨');
+    expect(launcher.querySelector('.chat-launcher__ai')).toHaveAttribute('aria-hidden', 'true');
+    expect(launcher).toHaveAttribute('title', expect.stringMatching(/AI agent/));
+  });
   it('is a non-modal floating panel: closed, only the launcher shows, and it opens the panel', () => {
     const onOpen = vi.fn();
     const { rerender } = render(<ChatPanel open={false} onOpen={onOpen} config={config} demos={demos} onStart={vi.fn()} onClose={() => {}} />);
