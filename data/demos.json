@@ -1389,9 +1389,9 @@
   {
    "id": "idjag-runner",
    "addedAt": "2026-11-06T11:27:11Z",
-   "name": "Tarun ID-JAG Runner",
+   "name": "ID-JAG Runner",
    "kind": "Tester",
-   "description": "Runs the PingFederate ID-JAG (cross-app access) demo without Postman: password grant + refresh, RFC 8693 exchange for the ID-JAG assertion, jwt-bearer redeem + introspection, four refusal cases, and a JWKS inspector. Real PingFederate 13.1+ only.",
+   "description": "Runs the PingFederate ID-JAG (cross-app access) demo without Postman: pi.flow sign-in + refresh, RFC 8693 exchange for the ID-JAG assertion, jwt-bearer redeem + introspection, four refusal cases, and a JWKS inspector. Real PingFederate 13.1+ only.",
    "url": "http://localhost:4780",
    "healthPath": "/api/health",
    "composeFile": "idjag-runner-LAB/deploy/docker-compose.yml",
