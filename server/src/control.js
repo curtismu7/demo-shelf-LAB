@@ -95,7 +95,7 @@ export async function stopSharedContainers(getDemos, exec) {
   return stopped;
 }
 
-// At most this many shelf demos run at once (SHELF_MAX_RUNNING overrides). Starting one more stops the oldest, and says so.
+// At most this many shelf demos run at once (SHELF_MAX_RUNNING overrides). At or over it, a Start stops the oldest, and says so.
 export const MAX_RUNNING_DEFAULT = 60;
 // Shared services other demos lean on: they still count toward the limit, but the limit never picks one to stop (Stop all and Stop do).
 export const NEVER_AUTO_STOPPED = new Set(['ai-guard-sidecar']);
@@ -162,17 +162,14 @@ export async function runCompose(demo, action, { exec = defaultExec, fileExists 
   let stopped;
   let sharedStarted = [];
   if ((action === 'start' || action === 'deploy') && cap) {
-    // Keep the shelf to cap.max running demos. At the limit: stop the oldest one, then start this one. Already over it (the user started
-    // more by hand): refuse rather than stop several at once, and say how many are running.
+    // The limit never refuses a Start: at or over it, stop the one oldest demo, then start this one (owner, 2026-12-08). One per Start,
+    // so a shelf already over the limit does not grow and never has several demos stopped at once.
     // Every running project counts; only shelf demos can be stopped automatically (infrastructure never is).
     const projects = await runningProjects(exec, shelfDir) || [];
     const selfRunning = projects.some((p) => p.files.includes(demo.composeFile));
     const otherCount = projects.length - (selfRunning ? 1 : 0);
     const others = (await runningDemos(cap.getDemos(), exec, shelfDir) || []).filter((d) => d.id !== demo.id);
-    if (otherCount > cap.max) {
-      return fail(409, `too-many-running:${otherCount}:${cap.max}`, { output: `${otherCount} demos are running and the limit is ${cap.max}. Stop some first (Stop all stops every one).` });
-    }
-    if (otherCount === cap.max) {
+    if (otherCount >= cap.max) {
       const rank = (d) => { const i = (cap.lastRunning?.list() || []).findIndex((e) => e.id === d.id); return i < 0 ? Infinity : i; };
       const candidates = others.filter((d) => !NEVER_AUTO_STOPPED.has(d.id));
       if (!candidates.length) return fail(409, `no-demo-to-stop:${otherCount}:${cap.max}`, { output: `${otherCount} demos are running and the limit is ${cap.max}, and none of them may be stopped automatically. Stop one first.` });

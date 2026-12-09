@@ -713,7 +713,7 @@ export default function App() {
         <span className="spacer" />
         {limit && !present && (
           <div className="meter" data-state={limitFull ? "full" : "room"} role="status" data-testid="running-limit"
-            title="How many demos Docker has up against the start agent's limit. At the limit, Start stops the oldest; over it, Start is refused until you stop some.">
+            title="How many demos Docker has up against the start agent's limit. At or over the limit, Start stops the oldest one first.">
             <strong>{limit.running != null ? `${limit.running} of ${limit.max} running` : `Limit ${limit.max} running`}</strong>
             <span className="meter__bar"><i style={{ width: `${limit.running != null ? Math.min(100, Math.round((limit.running / limit.max) * 100)) : 0}%` }} /></span>
           </div>
