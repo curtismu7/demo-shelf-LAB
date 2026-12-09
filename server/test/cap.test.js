@@ -45,12 +45,14 @@ describe('running cap', () => {
     const r = await run(demo('d9'), w, { lastRunning: lastRunning(['d0', 'd1']) }); // d2 is not recorded
     expect(r.body.stopped).toEqual([{ id: 'd2', name: 'Demo d2' }]);
   });
-  it('already over the limit: refuses, stops nothing, and says how many are running', async () => {
+  it('already over the limit: stops only the one oldest, then starts, and says which', async () => {
     const w = world(['d0', 'd1', 'd2', 'd3', 'd4']);
-    const r = await run(demo('d9'), w, { lastRunning: lastRunning([]) });
-    expect([r.status, r.body.error]).toEqual([409, 'too-many-running:5:3']);
-    expect(r.body.output).toMatch(/5 demos are running and the limit is 3/);
-    expect(w.calls.filter((c) => /\b(down|up)\b/.test(c))).toEqual([]);
+    const lr = lastRunning(['d4', 'd3', 'd2', 'd1', 'd0']); // d0 was started longest ago
+    const r = await run(demo('d9'), w, { lastRunning: lr });
+    expect(r.status).toBe(200);
+    expect(r.body.stopped).toEqual([{ id: 'd0', name: 'Demo d0' }]);
+    expect(w.calls.filter((c) => /\bdown\b/.test(c))).toHaveLength(1);
+    expect(w.calls.some((c) => /d9\/docker-compose.yml.* up -d/.test(c))).toBe(true);
   });
   it('restarting a demo that is already running does not count it twice', async () => {
     const w = world(['d0', 'd1', 'd2']);
