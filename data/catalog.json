@@ -648,6 +648,14 @@
       "group": "D",
       "oneLiner": "A scripted agent's risky tool call is held until the signed-in person approves it with a PingOne Recognize face check; the lab's server checks the signed result against that one call, person, agent and nonce before it runs. Mock is offline; Real is owner-run and UNVERIFIED.",
       "status": "active"
+    },
+    {
+      "id": "D157",
+      "name": "Top 10 Privilege features (14 in all): one PingAir day",
+      "kind": "Demo",
+      "group": "D",
+      "oneLiner": "Top 10 Privilege features (fourteen in the end) in one PingAir chat: MCP full/limited/blocked doors, Cedar policy, A2A, federated identity, intent, content inspection and human approval. Mock is offline; Real is owner-run.",
+      "status": "active"
     }
   ]
 }
