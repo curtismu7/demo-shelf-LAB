@@ -25,6 +25,7 @@ Shared infrastructure, a Docker host port the registry does not list, lab mocks 
 
 | Port | App | Catalog | |
 | --- | --- | --- | --- |
+| 4400 | demo-shelf-lab | E2 |  |
 | 4510 | privilege-demo | D1 |  |
 | 4701 | hostile-mcp | D6 |  |
 | 4720 | id-jag-standalone | C1 |  |
@@ -86,12 +87,12 @@ Shared infrastructure, a Docker host port the registry does not list, lab mocks 
 | 7580 | ciba-hitl-lab | C1 |  |
 | 7590 | demo-field-guide | D115 |  |
 | 7601 | agentcore-pingone-demo-lab | D114 |  |
-| 7660 | agent-preferences-lab |  |  |
-| 7670 | mcp-gateway-lab |  |  |
+| 7660 | agent-preferences-lab | D117 |  |
+| 7670 | mcp-gateway-lab | D116 |  |
 | 7680 | hitl-mfa-lab | D119 |  |
 | 7690 | delegation-lab | D120 |  |
 | 7700 | a2a-lab | D122 |  |
-| 7710 | diagram-prove-lab |  |  |
+| 7710 | diagram-prove-lab | E3 |  |
 | 7720 | meridian-a2a-hop | D110 |  |
 | 7800 | observability-lab | D123 |  |
 | 7801 | privilege-logging-lab |  |  |
@@ -107,7 +108,8 @@ Shared infrastructure, a Docker host port the registry does not list, lab mocks 
 | 7811 | privilege-owasp-lab | D129 |  |
 | 7812 | pf-privilege-obo-lab | D130 |  |
 | 7813 | privilege-api-explorer | D131 |  |
-| 7814 | pingair-agent-governance-lab |  |  |
+| 7814 | appfire-agent-governance-lab |  | **CLASH** with pingair-agent-governance-lab |
+| 7814 | pingair-agent-governance-lab |  | **CLASH** with appfire-agent-governance-lab |
 | 7815 | mfa-admin-mcp | D132 |  |
 | 7816 | workload-identity-lab | D133 |  |
 | 7817 | privilege-bulk-users |  |  |
@@ -215,7 +217,7 @@ Shared infrastructure, a Docker host port the registry does not list, lab mocks 
 | 7650-7699 | agent-preferences-lab, mcp-gateway-lab, hitl-mfa-lab, delegation-lab |
 | 7700-7749 | a2a-lab, diagram-prove-lab, meridian-a2a-hop |
 | 7750-7799 | **open** |
-| 7800-7849 | observability-lab, privilege-logging-lab, aggregate-entitlement-lab, pingone-events-lab, field-notes-lab, env-map-lab, pingcli-lab, mcp-skills-lab, demo-map-lab, privilege-k8-kits, ai-demo-standalone, privilege-owasp-lab, pf-privilege-obo-lab, privilege-api-explorer, pingair-agent-governance-lab, mfa-admin-mcp, workload-identity-lab, privilege-bulk-users, pdf-to-md-lab, cedar-act-sub-lab, cedar-in-privilege-lab, poppy-verification, wimse-lab, workload-cert-lab, pf-agent-client-sync, intent-console-lab, agent-privilege-guide, privilege-google-secrets, pf-array-claims-lab, spiffe-issuer, privilege-shelf, agent-identity-academy, pingair-airline-lab, privilege-gateway-client, ciba-approval-sequence, salesforce-privilege-lab, privilege-model-fallback-lab, privilege-rate-limit-lab, privilege-bedrock-assume-role-lab, mcp-resource-server, agent-session-guard-lab, privilege-model-armor-lab, privilege-semantic-cache-lab, observability-run-lab, verify-transactions-lab |
+| 7800-7849 | observability-lab, privilege-logging-lab, aggregate-entitlement-lab, pingone-events-lab, field-notes-lab, env-map-lab, pingcli-lab, mcp-skills-lab, demo-map-lab, privilege-k8-kits, ai-demo-standalone, privilege-owasp-lab, pf-privilege-obo-lab, privilege-api-explorer, appfire-agent-governance-lab, pingair-agent-governance-lab, mfa-admin-mcp, workload-identity-lab, privilege-bulk-users, pdf-to-md-lab, cedar-act-sub-lab, cedar-in-privilege-lab, poppy-verification, wimse-lab, workload-cert-lab, pf-agent-client-sync, intent-console-lab, agent-privilege-guide, privilege-google-secrets, pf-array-claims-lab, spiffe-issuer, privilege-shelf, agent-identity-academy, pingair-airline-lab, privilege-gateway-client, ciba-approval-sequence, salesforce-privilege-lab, privilege-model-fallback-lab, privilege-rate-limit-lab, privilege-bedrock-assume-role-lab, mcp-resource-server, agent-session-guard-lab, privilege-model-armor-lab, privilege-semantic-cache-lab, observability-run-lab, verify-transactions-lab |
 | 7850-7899 | personal-agents-lab, q4-targets-lab, recognize-lab, graphql-field-access-lab, ai-control-lab |
 | 7900-7949 | ai-guard-demo |
 | 7950-7999 | **open** |
