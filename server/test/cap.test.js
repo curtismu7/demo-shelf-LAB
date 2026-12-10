@@ -73,6 +73,15 @@ describe('running cap', () => {
     expect(r.status).toBe(200);
     expect(r.body.stopped).toEqual([{ id: 'd1', name: 'Demo d1' }]);
   });
+  it('never picks the shelf entry as the oldest, even when the agent runs from another folder (a redeploy worktree)', async () => {
+    const w = world(['demo-shelf-lab', 'd1', 'd2']);
+    const shelf = { id: 'demo-shelf-lab', name: 'Demo Shelf LAB', composeFile: '/labs/demo-shelf-lab/docker-compose.yml', composeOverlays: [] };
+    const r = await runCompose(demo('d9'), 'start', { exec: w.exec, fileExists: () => true, shelfDir: '/worktrees/redeploy', cap: { getDemos: () => [shelf, ...all.slice(1)], max: 2, lastRunning: lastRunning(['d2', 'd1']) } });
+    expect(r.status).toBe(200);
+    expect(r.body.stopped).toEqual([{ id: 'd1', name: 'Demo d1' }]);
+    expect(w.calls.some((c) => c.includes('/labs/demo-shelf-lab/') && c.includes('down'))).toBe(false);
+  });
+
   it('never picks ai-guard-sidecar as the oldest, even when it is the oldest', async () => {
     const guard = { ...demo('ai-guard-sidecar') };
     const w = world(['ai-guard-sidecar', 'd1', 'd2']);
