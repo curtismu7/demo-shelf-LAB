@@ -98,7 +98,9 @@ export async function stopSharedContainers(getDemos, exec) {
 // At most this many shelf demos run at once (SHELF_MAX_RUNNING overrides). At or over it, a Start stops the oldest, and says so.
 export const MAX_RUNNING_DEFAULT = 60;
 // Shared services other demos lean on: they still count toward the limit, but the limit never picks one to stop (Stop all and Stop do).
-export const NEVER_AUTO_STOPPED = new Set(['ai-guard-sidecar']);
+// The shelf's own entry is here by id too: the start agent can run from another folder (a redeploy worktree), where isShelfItself's
+// folder and project-name match misses the shelf's registry entry, and the limit then picked the shelf and failed every Start (2026-12-10).
+export const NEVER_AUTO_STOPPED = new Set(['ai-guard-sidecar', 'demo-shelf-lab']);
 export function maxRunning() {
   const n = Number(process.env.SHELF_MAX_RUNNING);
   return Number.isInteger(n) && n >= 1 && n <= 100 ? n : MAX_RUNNING_DEFAULT;
