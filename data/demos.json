@@ -2594,10 +2594,10 @@
   {
     "id": "ai-control-lab",
     "addedAt": "2026-12-09T00:00:00Z",
-    "name": "Top 10 Privilege features (14 in all): one PingAir day",
+    "name": "AI Control: one PingAir day",
     "catalogId": "D157",
     "kind": "Demo",
-    "description": "The top PingOne Privilege features (ten planned, fourteen built) in one PingAir chat: MCP doors, Cedar, A2A, federated identity, intent, human approval. Mock is offline; Real is owner-run.",
+    "description": "Fourteen AI Control (formerly PingOne Privilege) features in one PingAir chat: MCP doors, Cedar, A2A, federated identity, intent, human approval. Opens on the Console; Show details opens Agent + Evidence. Mock is offline; Real is owner-run.",
     "url": "http://localhost:7854",
     "healthPath": "/api/health",
     "composeFile": "ai-control-LAB/docker-compose.yml",
