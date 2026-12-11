@@ -656,6 +656,14 @@
       "group": "D",
       "oneLiner": "Top 10 Privilege features (fourteen in the end) in one PingAir chat: MCP full/limited/blocked doors, Cedar policy, A2A, federated identity, intent, content inspection and human approval. Mock is offline; Real is owner-run.",
       "status": "active"
+    },
+    {
+      "id": "D159",
+      "name": "Ping Identity sign-in for Claude Code",
+      "kind": "Demo",
+      "group": "D",
+      "oneLiner": "The pinned credential helper approves a device, stores and rotates tokens against an offline simulated identity provider. Inspect refusals and the simulated AI gateway / Bedrock-shaped response boundary; Claude Code itself is not run. Mock is offline; a production Real adapter is UNVERIFIED.",
+      "status": "active"
     }
   ]
 }

@@ -431,6 +431,7 @@ export function createApp({ demos: registry, catalog, tags, catalogTags = {}, al
     'recognize-lab': '/recognize/',
     'ai-control-lab': '/ai-control/',
     'verify-transactions-lab': '/verify-transactions/',
+    'ping-claude-code': '/ping-claude-code/',
   };
   // The lab-proxy's "This lab isn't running" page (shared/lab-proxy/502.html) only knows its URL, so its Start button sends the
   // proxy path ("saas-access"), not the shelf id ("saas-access-lab"). Start accepts that path as an alias for the id.
