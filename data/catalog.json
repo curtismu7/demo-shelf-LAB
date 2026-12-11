@@ -656,6 +656,14 @@
       "group": "D",
       "oneLiner": "Top 10 Privilege features (fourteen in the end) in one PingAir chat: MCP full/limited/blocked doors, Cedar policy, A2A, federated identity, intent, content inspection and human approval. Mock is offline; Real is owner-run.",
       "status": "active"
+    },
+    {
+      "id": "D158",
+      "name": "GraphQL field access",
+      "kind": "Demo",
+      "group": "D",
+      "oneLiner": "A scripted PingAir agent and an editable three-layer GraphQL field policy. Compare measured refusal wording with explicitly labelled lab-view layer attribution; inspected Mock decisions include aliases, fragments, dotted paths and limits. Mock is offline; Real is owner-run and UNVERIFIED.",
+      "status": "active"
     }
   ]
 }

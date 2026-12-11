@@ -430,6 +430,7 @@ export function createApp({ demos: registry, catalog, tags, catalogTags = {}, al
     'agent-session-guard-lab': '/agent-session-guard/',
     'recognize-lab': '/recognize/',
     'ai-control-lab': '/ai-control/',
+    'graphql-field-access-lab': '/graphql-field-access/',
     'verify-transactions-lab': '/verify-transactions/',
   };
   // The lab-proxy's "This lab isn't running" page (shared/lab-proxy/502.html) only knows its URL, so its Start button sends the

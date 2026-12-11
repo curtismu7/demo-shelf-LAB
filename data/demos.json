@@ -2620,6 +2620,31 @@
       "real"
     ],
     "where": "installed"
+  },
+  {
+    "id": "graphql-field-access-lab",
+    "addedAt": "2026-12-10T00:00:00Z",
+    "name": "GraphQL field access",
+    "catalogId": "D158",
+    "kind": "Demo",
+    "description": "A scripted PingAir agent and editable three-layer GraphQL field policy. Compare measured refusal wording with explicitly labelled lab-view layer attribution. Mock is offline; Real is owner-run and UNVERIFIED.",
+    "url": "http://localhost:7853",
+    "healthPath": "/api/health",
+    "composeFile": "graphql-field-access-LAB/docker-compose.yml",
+    "composeOverlays": [],
+    "pingProducts": [
+      "pingone-privilege"
+    ],
+    "notes": "Catalog id D158. Docker: docker compose up --build -d (publishes 127.0.0.1:7853 only). Proxy: https://local.ping-devops.com:8443/graphql-field-access/. Mock needs no tenant or model. Real is owner-run with GRAPHQL_DOOR_URL and GRAPHQL_AGENT_KEY in the lab's own .env; only the generated operation reaches that door. Layer attribution beyond measured application wording is labelled a lab view.",
+    "repo": "https://github.com/curtismu7/graphql-field-access-LAB",
+    "tags": [
+      "pingone-privilege",
+      "ai-agent-security",
+      "agent-controls",
+      "simulated",
+      "real"
+    ],
+    "where": "installed"
   }
  ]
 }
