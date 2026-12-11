@@ -2620,6 +2620,27 @@
       "real"
     ],
     "where": "installed"
+  },
+  {
+    "id": "ping-claude-code",
+    "addedAt": "2026-12-11",
+    "name": "Ping Identity sign-in for Claude Code",
+    "catalogId": "D159",
+    "kind": "Demo",
+    "description": "Use the actual pinned upstream Go credential helper with an offline synthetic provider, token lifecycle scenarios, safe helper outcomes and an explicit AI gateway/Bedrock boundary. Claude Code itself is not run in Mock.",
+    "url": "http://localhost:7855",
+    "healthPath": "/api/health",
+    "composeFile": "ping-claude-code-LAB/docker-compose.yml",
+    "pingProducts": [],
+    "notes": "Runs the real pinned Go helper against synthetic local tokens and provider responses, never a real tenant or AWS/model. Mock is the only configured mode; owner-run Real is separate and UNVERIFIED. Catalog id D159. Docker publishes 127.0.0.1:7855. Proxy: https://local.ping-devops.com:8443/ping-claude-code/.",
+    "repo": "https://github.com/curtismu7/ping-claude-code-LAB",
+    "tags": [
+      "ai-agent-security",
+      "token-security",
+      "jwt",
+      "simulated"
+    ],
+    "where": "installed"
   }
  ]
 }
